@@ -1,0 +1,3 @@
+allowBuilds:
+  # The postinstall of core-js only prints a banner.
+  core-js: false

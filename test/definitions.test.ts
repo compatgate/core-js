@@ -199,7 +199,7 @@ test('triples keep the order of the file and have no repeats', () => {
   ]);
 });
 
-test('a variable instead of an object goes to unresolved', () => {
+test('a variable as the options argument of $ goes to unresolved', () => {
   const src = `var $ = require('../internals/export'); var opts = {}; $(opts, { x: 1 });`;
   const result = findDefinitions(src);
   assert.deepEqual(result.triples, []);
@@ -258,6 +258,157 @@ test('calls of other functions are ignored', () => {
     unresolved: [],
     requires: { modules: [], internals: ['function-uncurry-this'] },
   });
+});
+
+function assertOneUnresolved(src: string, pattern: RegExp): void {
+  const result = findDefinitions(src);
+  assert.deepEqual(result.triples, []);
+  assert.equal(result.unresolved.length, 1, result.unresolved.join('\n'));
+  assert.match(result.unresolved[0] ?? '', pattern);
+}
+
+test('a helper with a second declaration goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    function f(defineBuiltIn) {}
+    defineBuiltIn(Array.prototype, 'at', function () {});`,
+    /^line 3: defineBuiltIn with a helper that is not a constant$/,
+  );
+});
+
+test('a reassigned helper goes to unresolved', () => {
+  assertOneUnresolved(
+    `var $ = require('../internals/export');
+    $ = function () {};
+    $({ target: 'Array', proto: true }, { at: function () {} });`,
+    /^line 3: \$ with a helper that is not a constant$/,
+  );
+});
+
+test('a helper called through call or apply goes to unresolved', () => {
+  const result = findDefinitions(`var defineBuiltIn = require('../internals/define-built-in');
+    var exportTypedArrayMethod = require('../internals/array-buffer-view-core').exportTypedArrayMethod;
+    defineBuiltIn.call(null, Array.prototype, 'at', function () {});
+    exportTypedArrayMethod.apply(null, ['at', function () {}]);`);
+  assert.deepEqual(result.triples, []);
+  assert.deepEqual(result.unresolved, [
+    'line 3: defineBuiltIn with a helper that is not a constant',
+    'line 4: exportTypedArrayMethod with a helper that is not a constant',
+  ]);
+});
+
+test('a conditional alias of a helper goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var define = FLAG ? defineBuiltIn : function () {};
+    define(Array.prototype, 'at', function () {});`,
+    /^line 3: defineBuiltIn with a helper that is not a constant$/,
+  );
+});
+
+test('other exports of a helper file are not helpers', () => {
+  const src = `var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
+    var aTypedArray = ArrayBufferViewCore.aTypedArray;
+    function f(aTypedArray) {}
+    aTypedArray(this);`;
+  assert.deepEqual(findDefinitions(src).unresolved, []);
+});
+
+test('a known property of an internals file resolves through the module object', () => {
+  const src = `var defineBuiltIn = require('../internals/define-built-in');
+    var IteratorsCore = require('../internals/iterators-core');
+    var IteratorPrototype = IteratorsCore.IteratorPrototype;
+    defineBuiltIn(IteratorPrototype, 'x', function () {});`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'Iterator', member: 'x' }]);
+});
+
+test('another property of an internals file goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var IteratorsCore = require('../internals/iterators-core');
+    defineBuiltIn(IteratorsCore.BUGGY_SAFARI_ITERATORS, 'x', function () {});`,
+    /^line 3: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+test('the bare module object of an internals file goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var IteratorsCore = require('../internals/iterators-core');
+    defineBuiltIn(IteratorsCore, 'x', function () {});`,
+    /^line 3: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+test('a spread in the options of $ goes to unresolved', () => {
+  assertOneUnresolved(
+    `var $ = require('../internals/export');
+    $({ target: 'Array', ...extra }, { at: function () {} });`,
+    /^line 2: \$ with options that have a spread or a computed key$/,
+  );
+});
+
+test('a computed key in the options of $ goes to unresolved', () => {
+  assertOneUnresolved(
+    `var $ = require('../internals/export');
+    $({ target: 'Array', [STAT]: true }, { at: function () {} });`,
+    /^line 2: \$ with options that have a spread or a computed key$/,
+  );
+});
+
+test('the last of duplicate options of $ wins', () => {
+  const src = `var $ = require('../internals/export');
+    $({ target: 'Map', stat: true, target: 'Array' }, { of: function () {} });`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'static', object: 'Array', member: 'of' }]);
+});
+
+test('$ without stat and proto exports to the prototype', () => {
+  const src = `var $ = require('../internals/export');
+    $({ target: 'Array' }, { at: function () {} });`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'Array', member: 'at' }]);
+});
+
+test('an undeclared globalThis is the global object', () => {
+  const src = `var defineBuiltIn = require('../internals/define-built-in');
+    defineBuiltIn(globalThis.Promise.prototype, 'finally', function () {});
+    defineBuiltIn(globalThis, 'self', {});`;
+  assert.deepEqual(findDefinitions(src).triples, [
+    { kind: 'proto', object: 'Promise', member: 'finally' },
+    { kind: 'global', name: 'self' },
+  ]);
+});
+
+test('two declarations of one name are not a constant', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var P = Array.prototype;
+    var P = String.prototype;
+    defineBuiltIn(P, 'at', function () {});`,
+    /^line 4: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+test('setToStringTag on a prototype without STATIC goes to unresolved', () => {
+  assertOneUnresolved(
+    `var setToStringTag = require('../internals/set-to-string-tag');
+    setToStringTag(Array.prototype, 'Array');`,
+    /^line 2: setToStringTag with a prototype that is not static$/,
+  );
+});
+
+test('setToStringTag on the global object goes to unresolved', () => {
+  assertOneUnresolved(
+    `var setToStringTag = require('../internals/set-to-string-tag');
+    var globalThis = require('../internals/global-this');
+    setToStringTag(globalThis, 'global', true);`,
+    /^line 3: setToStringTag with an object that is not a constant$/,
+  );
+});
+
+test('collection gives the global Set', () => {
+  const src = `var collection = require('../internals/collection');
+    collection('Set', function (init) { return function Set() {}; });`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'global', name: 'Set' }]);
 });
 
 test('requires are split into modules and internals', () => {

@@ -88,6 +88,11 @@ export function findDefinitions(source: string): Definitions {
     const name = scope.callName(call);
     if (name !== null) {
       readCall(scope, result, name, call);
+      continue;
+    }
+    const possible = scope.possibleCallName(call);
+    if (possible !== null) {
+      result.fail(call, possible, 'with a helper that is not a constant');
     }
   }
   return result.definitions();
@@ -152,12 +157,17 @@ function patternNames(pattern: Pattern): string[] {
 
 /**
  * Values of the variables of one file. The parser has no scopes: a name with more than one declaration, a declaration
- * without a value, or an assignment is not a constant. This turns a doubtful value into `unresolved`, never into a
- * wrong triple.
+ * without a value, or an assignment is not a constant. This sends most doubtful values to `unresolved`. One case still
+ * gives a wrong value: a name declared once inside a function and used outside it as a global resolves to the inner
+ * value, and nothing reports it.
  */
 class Scope {
   readonly #values = new Map<string, Array<Expression | null>>();
   readonly #reassigned = new Set<string>();
+  /** Every value that a name receives, from a declaration or from `=`. */
+  readonly #sources: Array<[string, Expression]> = [];
+  /** Internals files and their properties that a name may hold, as `<file>` or `<file>.<property>`. */
+  readonly #possible = new Map<string, Set<string>>();
 
   constructor(nodes: readonly AnyNode[]) {
     for (const node of nodes) {
@@ -165,6 +175,9 @@ class Scope {
         case 'VariableDeclarator':
           if (node.id.type === 'Identifier') {
             this.#declare(node.id.name, node.init ?? null);
+            if (node.init) {
+              this.#sources.push([node.id.name, node.init]);
+            }
           } else {
             this.#declareAll(patternNames(node.id));
           }
@@ -192,6 +205,9 @@ class Scope {
           break;
         case 'AssignmentExpression':
           this.#reassignAll(patternNames(node.left));
+          if (node.operator === '=' && node.left.type === 'Identifier') {
+            this.#sources.push([node.left.name, node.right]);
+          }
           break;
         case 'UpdateExpression':
           if (node.argument.type === 'Identifier') {
@@ -206,6 +222,110 @@ class Scope {
           break;
       }
     }
+    this.#collectPossible();
+  }
+
+  /** Repeats over all values until no name gains a reference: an alias may come before the name it copies. */
+  #collectPossible(): void {
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const [name, value] of this.#sources) {
+        let known = this.#possible.get(name);
+        if (known === undefined) {
+          known = new Set();
+          this.#possible.set(name, known);
+        }
+        for (const reference of this.#references(value)) {
+          if (!known.has(reference)) {
+            known.add(reference);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Internals files and their properties that an expression may hold through any declaration of a name or any branch
+   * of a condition, as `<file>` or `<file>.<property>`.
+   */
+  #references(start: Expression | Super): Set<string> {
+    const references = new Set<string>();
+    const add = (reference: string, property: string | undefined): void => {
+      if (property === undefined) {
+        references.add(reference);
+      } else if (!reference.includes('.')) {
+        references.add(`${reference}.${property}`);
+      }
+    };
+    const stack: Array<{ node: Expression | Super; property: string | undefined }> = [
+      { node: start, property: undefined },
+    ];
+    for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
+      const { node, property } = item;
+      switch (node.type) {
+        case 'MemberExpression':
+          if (property === undefined && !node.computed && node.property.type === 'Identifier') {
+            stack.push({ node: node.object, property: node.property.name });
+          }
+          break;
+        case 'Identifier':
+          for (const reference of this.#possible.get(node.name) ?? []) {
+            add(reference, property);
+          }
+          break;
+        case 'CallExpression': {
+          const required = this.required(node);
+          if (required?.directory === 'internals') {
+            add(required.name, property);
+          }
+          break;
+        }
+        case 'ConditionalExpression':
+          stack.push({ node: node.consequent, property }, { node: node.alternate, property });
+          break;
+        case 'LogicalExpression':
+          stack.push({ node: node.left, property }, { node: node.right, property });
+          break;
+        case 'SequenceExpression': {
+          const last = node.expressions.at(-1);
+          if (last !== undefined) {
+            stack.push({ node: last, property });
+          }
+          break;
+        }
+        case 'AssignmentExpression':
+          stack.push({ node: node.right, property });
+          break;
+      }
+    }
+    return references;
+  }
+
+  /**
+   * The table helper that a call may reach although `callName` cannot prove it: through a name with several values,
+   * a condition, or `.call` and `.apply`. Such a call must not vanish from the result.
+   */
+  possibleCallName(call: CallExpression): CallName | null {
+    const { callee } = call;
+    const candidates: Array<Expression | Super> = [callee];
+    if (
+      callee.type === 'MemberExpression' &&
+      !callee.computed &&
+      callee.property.type === 'Identifier' &&
+      (callee.property.name === 'call' || callee.property.name === 'apply')
+    ) {
+      candidates.push(callee.object);
+    }
+    for (const candidate of candidates) {
+      for (const reference of this.#references(candidate)) {
+        const name = CALLS.get(reference);
+        if (name !== undefined) {
+          return name;
+        }
+      }
+    }
+    return null;
   }
 
   #declare(name: string, value: Expression | null): void {
@@ -385,15 +505,18 @@ class Scope {
           target = { kind: 'global' };
           break;
         }
-        const entry = Object.hasOwn(INTERNAL_OBJECTS, trace.name) ? INTERNAL_OBJECTS[trace.name] : undefined;
+        const property = path[0] === undefined ? undefined : `${trace.name}.${path[0]}`;
+        let entry =
+          property !== undefined && Object.hasOwn(INTERNAL_OBJECTS, property) ? INTERNAL_OBJECTS[property] : undefined;
+        if (entry === undefined) {
+          entry = Object.hasOwn(INTERNAL_OBJECTS, trace.name) ? INTERNAL_OBJECTS[trace.name] : undefined;
+        } else {
+          path = path.slice(1);
+        }
         if (entry === undefined) {
           return null;
         }
         target = { kind: 'object', object: entry.object, prototype: entry.prototype };
-        // The object is either the export itself or one property of the exports, as in `.IteratorPrototype`.
-        if (path[0] !== undefined && path[0] !== 'prototype') {
-          path = path.slice(1);
-        }
         break;
       }
       case 'call': {
@@ -523,6 +646,10 @@ function readExport(scope: Scope, result: Collector, call: CallExpression): void
     result.fail(call, '$', 'with options that are not an object literal');
     return;
   }
+  if (options.properties.some(property => property.type !== 'Property' || property.computed)) {
+    result.fail(call, '$', 'with options that have a spread or a computed key');
+    return;
+  }
   const global = scope.truthy(option(options, 'global'));
   const stat = scope.truthy(option(options, 'stat'));
   if (global === null || stat === null) {
@@ -564,7 +691,9 @@ function readExport(scope: Scope, result: Collector, call: CallExpression): void
   }
 }
 
+/** The value of one option. A later duplicate key wins, as it does at run time. */
 function option(options: ObjectExpression, name: string): Expression | undefined {
+  let value: Expression | undefined;
   for (const property of options.properties) {
     if (property.type !== 'Property' || property.computed) {
       continue;
@@ -576,10 +705,10 @@ function option(options: ObjectExpression, name: string): Expression | undefined
           ? String(property.key.value)
           : null;
     if (key === name) {
-      return property.value as Expression;
+      value = property.value as Expression;
     }
   }
-  return undefined;
+  return value;
 }
 
 /**

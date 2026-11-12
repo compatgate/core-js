@@ -11,6 +11,13 @@ export const INTERNAL_OBJECTS: Readonly<Record<string, { object: string; prototy
 };
 
 /**
+ * Comment paths that a module names without a definition the parser can see. The key is the module, `path` is the path
+ * as the comment writes it. An entry that names an unknown module or a path that no comment of the module has fails
+ * the generation: the entry is stale.
+ */
+export const COMMENT_EXCEPTIONS: Readonly<Record<string, { path: string; reason: string }[]>> = {};
+
+/**
  * Modules whose definitions the parser cannot read. The triples replace the parsed ones, and the unresolved
  * definitions of the module stop counting. A module that leaves `data.json` fails the generation: the entry is stale.
  */

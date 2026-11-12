@@ -1,0 +1,624 @@
+import {
+  parse,
+  type AnyNode,
+  type CallExpression,
+  type Expression,
+  type Node,
+  type ObjectExpression,
+  type Pattern,
+  type SpreadElement,
+  type Super,
+} from 'acorn';
+import { INTERNAL_OBJECTS } from './lists.ts';
+import { formatTriple, type Triple } from './types.ts';
+
+export interface Definitions {
+  /** No repeats, in the order of the file. */
+  triples: Triple[];
+  /** Calls of the table whose arguments the parser cannot compute, as `line 12: $ with …`. */
+  unresolved: string[];
+  /** Bare names from `require('../modules/…')` and `require('../internals/…')`, in the order of the file. */
+  requires: { modules: string[]; internals: string[] };
+}
+
+type CallName =
+  | '$'
+  | 'defineBuiltIn'
+  | 'defineBuiltInAccessor'
+  | 'exportTypedArrayMethod'
+  | 'exportTypedArrayStaticMethod'
+  | 'defineWellKnownSymbol'
+  | 'collection'
+  | 'createTypedArrayConstructor'
+  | 'defineIterator'
+  | 'setSpecies'
+  | 'setToStringTag'
+  | 'addToUnscopables';
+
+/**
+ * The defining helpers, keyed by the file in `internals/` and, for a helper that is a property of the file's
+ * exports, by the property after a dot. A `Map` keeps keys such as `constructor` away from `Object.prototype`.
+ */
+const CALLS: ReadonlyMap<string, CallName> = new Map([
+  ['export', '$'],
+  ['define-built-in', 'defineBuiltIn'],
+  ['define-built-in-accessor', 'defineBuiltInAccessor'],
+  ['array-buffer-view-core.exportTypedArrayMethod', 'exportTypedArrayMethod'],
+  ['array-buffer-view-core.exportTypedArrayStaticMethod', 'exportTypedArrayStaticMethod'],
+  ['well-known-symbol-define', 'defineWellKnownSymbol'],
+  ['collection', 'collection'],
+  ['typed-array-constructor', 'createTypedArrayConstructor'],
+  ['iterator-define', 'defineIterator'],
+  ['set-species', 'setSpecies'],
+  ['set-to-string-tag', 'setToStringTag'],
+  ['add-to-unscopables', 'addToUnscopables'],
+]);
+
+const REQUIRE_PATH = /^\.\.\/(internals|modules)\/(.+)$/;
+
+/** Constants in core-js refer to each other a few levels deep; the limit stops a pathological source. */
+const MAX_DEPTH = 32;
+
+type Target = { kind: 'global' } | { kind: 'object'; object: string; prototype: boolean };
+
+/** Where an expression comes from, with the property accesses after its base. */
+type Trace =
+  | { kind: 'name'; name: string; path: string[] }
+  | { kind: 'require'; directory: string; name: string; path: string[] }
+  | { kind: 'call'; call: CallExpression; path: string[] }
+  | { kind: 'string'; value: string; path: string[] };
+
+type Argument = Expression | SpreadElement | undefined;
+
+export function findDefinitions(source: string): Definitions {
+  const program = parse(source, { ecmaVersion: 'latest', sourceType: 'script', locations: true });
+  const nodes = collectNodes(program);
+  const scope = new Scope(nodes);
+  const calls = nodes
+    .filter((node): node is CallExpression => node.type === 'CallExpression')
+    .sort((a, b) => a.start - b.start);
+
+  const result = new Collector();
+  for (const call of calls) {
+    const required = scope.required(call);
+    if (required !== null) {
+      result.require(required.directory, required.name);
+      continue;
+    }
+    const name = scope.callName(call);
+    if (name !== null) {
+      readCall(scope, result, name, call);
+    }
+  }
+  return result.definitions();
+}
+
+function collectNodes(program: Node): AnyNode[] {
+  const nodes: AnyNode[] = [];
+  const stack: Node[] = [program];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    nodes.push(node as AnyNode);
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (isNode(item)) {
+            stack.push(item);
+          }
+        }
+      } else if (isNode(value)) {
+        stack.push(value);
+      }
+    }
+  }
+  return nodes;
+}
+
+function isNode(value: unknown): value is Node {
+  return typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string';
+}
+
+function patternNames(pattern: Pattern): string[] {
+  const names: string[] = [];
+  const stack: Pattern[] = [pattern];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    switch (node.type) {
+      case 'Identifier':
+        names.push(node.name);
+        break;
+      case 'ObjectPattern':
+        for (const property of node.properties) {
+          stack.push(property.type === 'RestElement' ? property : property.value);
+        }
+        break;
+      case 'ArrayPattern':
+        for (const element of node.elements) {
+          if (element !== null) {
+            stack.push(element);
+          }
+        }
+        break;
+      case 'RestElement':
+        stack.push(node.argument);
+        break;
+      case 'AssignmentPattern':
+        stack.push(node.left);
+        break;
+      case 'MemberExpression':
+        break;
+    }
+  }
+  return names;
+}
+
+/**
+ * Values of the variables of one file. The parser has no scopes: a name with more than one declaration, a declaration
+ * without a value, or an assignment is not a constant. This turns a doubtful value into `unresolved`, never into a
+ * wrong triple.
+ */
+class Scope {
+  readonly #values = new Map<string, Array<Expression | null>>();
+  readonly #reassigned = new Set<string>();
+
+  constructor(nodes: readonly AnyNode[]) {
+    for (const node of nodes) {
+      switch (node.type) {
+        case 'VariableDeclarator':
+          if (node.id.type === 'Identifier') {
+            this.#declare(node.id.name, node.init ?? null);
+          } else {
+            this.#declareAll(patternNames(node.id));
+          }
+          break;
+        case 'FunctionDeclaration':
+        case 'FunctionExpression':
+        case 'ArrowFunctionExpression':
+          if (node.type !== 'ArrowFunctionExpression' && node.id) {
+            this.#declare(node.id.name, null);
+          }
+          for (const param of node.params) {
+            this.#declareAll(patternNames(param));
+          }
+          break;
+        case 'ClassDeclaration':
+        case 'ClassExpression':
+          if (node.id) {
+            this.#declare(node.id.name, null);
+          }
+          break;
+        case 'CatchClause':
+          if (node.param) {
+            this.#declareAll(patternNames(node.param));
+          }
+          break;
+        case 'AssignmentExpression':
+          this.#reassignAll(patternNames(node.left));
+          break;
+        case 'UpdateExpression':
+          if (node.argument.type === 'Identifier') {
+            this.#reassigned.add(node.argument.name);
+          }
+          break;
+        case 'ForInStatement':
+        case 'ForOfStatement':
+          if (node.left.type !== 'VariableDeclaration') {
+            this.#reassignAll(patternNames(node.left));
+          }
+          break;
+      }
+    }
+  }
+
+  #declare(name: string, value: Expression | null): void {
+    const values = this.#values.get(name);
+    if (values === undefined) {
+      this.#values.set(name, [value]);
+    } else {
+      values.push(value);
+    }
+  }
+
+  #declareAll(names: readonly string[]): void {
+    for (const name of names) {
+      this.#declare(name, null);
+    }
+  }
+
+  #reassignAll(names: readonly string[]): void {
+    for (const name of names) {
+      this.#reassigned.add(name);
+    }
+  }
+
+  /** `undefined`: the file does not declare the name, so it is a global. `null`: the value is not a constant. */
+  constant(name: string): Expression | null | undefined {
+    const values = this.#values.get(name);
+    if (values === undefined) {
+      return this.#reassigned.has(name) ? null : undefined;
+    }
+    const [value] = values;
+    return values.length === 1 && value !== undefined && !this.#reassigned.has(name) ? value : null;
+  }
+
+  required(call: CallExpression): { directory: string; name: string } | null {
+    const [argument] = call.arguments;
+    if (
+      call.callee.type !== 'Identifier' ||
+      call.callee.name !== 'require' ||
+      this.constant('require') !== undefined ||
+      call.arguments.length !== 1 ||
+      argument?.type !== 'Literal' ||
+      typeof argument.value !== 'string'
+    ) {
+      return null;
+    }
+    const match = REQUIRE_PATH.exec(argument.value);
+    return match?.[1] !== undefined && match[2] !== undefined ? { directory: match[1], name: match[2] } : null;
+  }
+
+  callName(call: CallExpression): CallName | null {
+    return CALLS.get(this.helper(call.callee) ?? '') ?? null;
+  }
+
+  /** The file in `internals/` that a callee comes from, with the property of its exports after a dot. */
+  helper(callee: Expression | Super): string | null {
+    const trace = this.trace(callee, 0);
+    if (trace?.kind !== 'require' || trace.directory !== 'internals' || trace.path.length > 1) {
+      return null;
+    }
+    const [property] = trace.path;
+    return property === undefined ? trace.name : `${trace.name}.${property}`;
+  }
+
+  trace(start: Expression | Super, depth: number): Trace | null {
+    if (depth > MAX_DEPTH) {
+      return null;
+    }
+    const path: string[] = [];
+    const seen = new Set<string>();
+    let node: Expression | Super = start;
+    for (;;) {
+      switch (node.type) {
+        case 'MemberExpression': {
+          const { property } = node;
+          const name = node.computed
+            ? this.string(property as Expression, depth + 1)
+            : property.type === 'Identifier'
+              ? property.name
+              : null;
+          if (name === null) {
+            return null;
+          }
+          path.unshift(name);
+          node = node.object;
+          break;
+        }
+        case 'Identifier': {
+          const value = this.constant(node.name);
+          if (value === undefined) {
+            return { kind: 'name', name: node.name, path };
+          }
+          if (value === null || seen.has(node.name)) {
+            return null;
+          }
+          seen.add(node.name);
+          node = value;
+          break;
+        }
+        case 'CallExpression': {
+          const required = this.required(node);
+          return required === null ? { kind: 'call', call: node, path } : { kind: 'require', ...required, path };
+        }
+        case 'Literal':
+          return typeof node.value === 'string' ? { kind: 'string', value: node.value, path } : null;
+        default:
+          return null;
+      }
+    }
+  }
+
+  string(node: Argument, depth = 0): string | null {
+    if (node === undefined || node.type === 'SpreadElement') {
+      return null;
+    }
+    const trace = this.trace(node, depth);
+    return trace?.kind === 'string' && trace.path.length === 0 ? trace.value : null;
+  }
+
+  /** A property key: a string, or `@@name` for a well-known symbol. */
+  key(node: Argument): string | null {
+    if (node === undefined || node.type === 'SpreadElement') {
+      return null;
+    }
+    const trace = this.trace(node, 0);
+    if (trace === null || trace.path.length > 0) {
+      return null;
+    }
+    if (trace.kind === 'string') {
+      return trace.value;
+    }
+    if (
+      trace.kind === 'call' &&
+      trace.call.arguments.length === 1 &&
+      this.helper(trace.call.callee) === 'well-known-symbol'
+    ) {
+      const name = this.string(trace.call.arguments[0]);
+      return name === null ? null : `@@${name}`;
+    }
+    return null;
+  }
+
+  /** `true` or `false` for a constant; `null` when the value is unknown. A missing argument is `false`. */
+  truthy(node: Argument): boolean | null {
+    if (node === undefined) {
+      return false;
+    }
+    if (node.type === 'Literal') {
+      return Boolean(node.value);
+    }
+    if (node.type === 'Identifier' && node.name === 'undefined' && this.constant('undefined') === undefined) {
+      return false;
+    }
+    const value = this.string(node);
+    return value === null ? null : value !== '';
+  }
+
+  object(node: Argument): Target | null {
+    if (node === undefined || node.type === 'SpreadElement') {
+      return null;
+    }
+    const trace = this.trace(node, 0);
+    if (trace === null) {
+      return null;
+    }
+    let target: Target;
+    let path = trace.path;
+    switch (trace.kind) {
+      case 'name':
+        target =
+          trace.name === 'globalThis' ? { kind: 'global' } : { kind: 'object', object: trace.name, prototype: false };
+        break;
+      case 'require': {
+        if (trace.directory !== 'internals') {
+          return null;
+        }
+        if (trace.name === 'global-this') {
+          target = { kind: 'global' };
+          break;
+        }
+        const entry = Object.hasOwn(INTERNAL_OBJECTS, trace.name) ? INTERNAL_OBJECTS[trace.name] : undefined;
+        if (entry === undefined) {
+          return null;
+        }
+        target = { kind: 'object', object: entry.object, prototype: entry.prototype };
+        // The object is either the export itself or one property of the exports, as in `.IteratorPrototype`.
+        if (path[0] !== undefined && path[0] !== 'prototype') {
+          path = path.slice(1);
+        }
+        break;
+      }
+      case 'call': {
+        const name = this.string(trace.call.arguments[0]);
+        if (trace.call.arguments.length !== 1 || this.helper(trace.call.callee) !== 'get-built-in' || name === null) {
+          return null;
+        }
+        target = { kind: 'object', object: name, prototype: false };
+        break;
+      }
+      case 'string':
+        return null;
+    }
+    for (const property of path) {
+      if (target.kind === 'global') {
+        target = { kind: 'object', object: property, prototype: false };
+      } else if (!target.prototype && property === 'prototype') {
+        target = { ...target, prototype: true };
+      } else {
+        return null;
+      }
+    }
+    return target;
+  }
+}
+
+class Collector {
+  readonly #triples = new Map<string, Triple>();
+  readonly #unresolved: string[] = [];
+  readonly #modules = new Set<string>();
+  readonly #internals = new Set<string>();
+
+  add(triple: Triple): void {
+    const key = `${triple.kind} ${formatTriple(triple)}`;
+    if (!this.#triples.has(key)) {
+      this.#triples.set(key, triple);
+    }
+  }
+
+  fail(node: Node, name: CallName, reason: string): void {
+    this.#unresolved.push(`line ${node.loc?.start.line ?? 0}: ${name} ${reason}`);
+  }
+
+  require(directory: string, name: string): void {
+    (directory === 'modules' ? this.#modules : this.#internals).add(name);
+  }
+
+  definitions(): Definitions {
+    return {
+      triples: [...this.#triples.values()],
+      unresolved: this.#unresolved,
+      requires: { modules: [...this.#modules], internals: [...this.#internals] },
+    };
+  }
+}
+
+function member(target: Target, name: string): Triple {
+  if (target.kind === 'global') {
+    return { kind: 'global', name };
+  }
+  return { kind: target.prototype ? 'proto' : 'static', object: target.object, member: name };
+}
+
+function readCall(scope: Scope, result: Collector, name: CallName, call: CallExpression): void {
+  const args = call.arguments;
+  switch (name) {
+    case '$':
+      readExport(scope, result, call);
+      return;
+    case 'defineBuiltIn':
+    case 'defineBuiltInAccessor': {
+      const target = scope.object(args[0]);
+      const key = scope.key(args[1]);
+      if (target === null) {
+        result.fail(call, name, 'with an object that is not a constant');
+      } else if (key === null) {
+        result.fail(call, name, 'with a key that is not a constant');
+      } else {
+        result.add(member(target, key));
+      }
+      return;
+    }
+    case 'exportTypedArrayMethod':
+    case 'exportTypedArrayStaticMethod': {
+      const key = scope.key(args[0]);
+      if (key === null) {
+        result.fail(call, name, 'with a key that is not a constant');
+      } else {
+        result.add({ kind: name === 'exportTypedArrayMethod' ? 'proto' : 'static', object: 'TypedArray', member: key });
+      }
+      return;
+    }
+    case 'defineWellKnownSymbol':
+    case 'collection':
+    case 'createTypedArrayConstructor':
+    case 'setSpecies': {
+      const value = scope.string(args[0]);
+      if (value === null) {
+        result.fail(call, name, 'with a name that is not a constant');
+      } else if (name === 'defineWellKnownSymbol') {
+        result.add({ kind: 'static', object: 'Symbol', member: value });
+      } else if (name === 'collection') {
+        result.add({ kind: 'global', name: value });
+      } else if (name === 'createTypedArrayConstructor') {
+        result.add({ kind: 'global', name: `${value}Array` });
+      } else {
+        result.add({ kind: 'static', object: value, member: '@@species' });
+      }
+      return;
+    }
+    case 'defineIterator':
+      readIterator(scope, result, call);
+      return;
+    case 'setToStringTag':
+      readToStringTag(scope, result, call);
+      return;
+    case 'addToUnscopables':
+      result.add({ kind: 'proto', object: 'Array', member: '@@unscopables' });
+      return;
+  }
+}
+
+/** `$(options, source)`: the options name the object, the keys of the source are the members. */
+function readExport(scope: Scope, result: Collector, call: CallExpression): void {
+  const [options, source] = call.arguments;
+  if (options?.type !== 'ObjectExpression') {
+    result.fail(call, '$', 'with options that are not an object literal');
+    return;
+  }
+  const global = scope.truthy(option(options, 'global'));
+  const stat = scope.truthy(option(options, 'stat'));
+  if (global === null || stat === null) {
+    result.fail(call, '$', 'with a global or stat option that is not a constant');
+    return;
+  }
+  let target: Target;
+  if (global) {
+    target = { kind: 'global' };
+  } else {
+    const object = scope.string(option(options, 'target'));
+    if (object === null) {
+      result.fail(call, '$', 'with a target that is not a constant');
+      return;
+    }
+    // Without `stat`, the export goes to the prototype even when `proto` is missing.
+    target = { kind: 'object', object, prototype: !stat };
+  }
+  if (source?.type !== 'ObjectExpression') {
+    result.fail(call, '$', 'with a source that is not an object literal');
+    return;
+  }
+  for (const property of source.properties) {
+    let key: string | null = null;
+    if (property.type === 'Property') {
+      if (property.computed) {
+        key = scope.key(property.key);
+      } else if (property.key.type === 'Identifier') {
+        key = property.key.name;
+      } else if (property.key.type === 'Literal') {
+        key = String(property.key.value);
+      }
+    }
+    if (key === null) {
+      result.fail(property, '$', 'with a source key that is not a constant');
+    } else {
+      result.add(member(target, key));
+    }
+  }
+}
+
+function option(options: ObjectExpression, name: string): Expression | undefined {
+  for (const property of options.properties) {
+    if (property.type !== 'Property' || property.computed) {
+      continue;
+    }
+    const key =
+      property.key.type === 'Identifier'
+        ? property.key.name
+        : property.key.type === 'Literal'
+          ? String(property.key.value)
+          : null;
+    if (key === name) {
+      return property.value as Expression;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * `defineIterator(Iterable, NAME, IteratorConstructor, next, DEFAULT, …)` always defines `@@iterator` on the prototype.
+ * With `DEFAULT` it also exports `values`, `keys` and `entries`.
+ */
+function readIterator(scope: Scope, result: Collector, call: CallExpression): void {
+  const target = scope.object(call.arguments[0]);
+  const withDefault = scope.truthy(call.arguments[4]);
+  if (target?.kind !== 'object' || target.prototype) {
+    result.fail(call, 'defineIterator', 'with an iterable that is not a constant constructor');
+    return;
+  }
+  if (withDefault === null) {
+    result.fail(call, 'defineIterator', 'with a default kind that is not a constant');
+    return;
+  }
+  const prototype: Target = { ...target, prototype: true };
+  const members = withDefault ? ['values', 'keys', 'entries', '@@iterator'] : ['@@iterator'];
+  for (const name of members) {
+    result.add(member(prototype, name));
+  }
+}
+
+/** `setToStringTag(target, TAG, STATIC)` sets the tag on `target.prototype` unless `STATIC` is true. */
+function readToStringTag(scope: Scope, result: Collector, call: CallExpression): void {
+  const target = scope.object(call.arguments[0]);
+  const isStatic = scope.truthy(call.arguments[2]);
+  if (target?.kind !== 'object') {
+    result.fail(call, 'setToStringTag', 'with an object that is not a constant');
+    return;
+  }
+  if (isStatic === null) {
+    result.fail(call, 'setToStringTag', 'with a STATIC argument that is not a constant');
+    return;
+  }
+  if (!isStatic && target.prototype) {
+    result.fail(call, 'setToStringTag', 'with a prototype that is not static');
+    return;
+  }
+  result.add(member(isStatic ? target : { ...target, prototype: true }, '@@toStringTag'));
+}

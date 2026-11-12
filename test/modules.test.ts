@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { test } from 'node:test';
+import { collectModules } from '../generator/modules.ts';
+import { GenerationError } from '../generator/types.ts';
+import { coreJsFixture } from './fixture.ts';
+
+function problemsOf(action: () => unknown): readonly string[] {
+  try {
+    action();
+  } catch (error) {
+    assert.ok(error instanceof GenerationError);
+    return error.problems;
+  }
+  assert.fail('expected a GenerationError');
+}
+
+const submodules = coreJsFixture(
+  {
+    'modules/es.map.js': `require('../modules/es.map.constructor');`,
+    'modules/es.map.constructor.js': `var collection = require('../internals/collection'); collection('Map', function () {});`,
+    'internals/collection.js': ``,
+  },
+  { modules: ['es.map'] },
+);
+
+test('triples of a submodule belong to the data.json module', () => {
+  const info = collectModules(submodules, {}).get('es.map');
+  assert.deepEqual(info?.triples, [{ kind: 'global', name: 'Map' }]);
+  assert.deepEqual(
+    info?.files.map(file => path.relative(submodules.root, file)),
+    ['modules/es.map.js', 'modules/es.map.constructor.js', 'internals/collection.js'],
+  );
+});
+
+test('triples of a submodule of a submodule belong to the data.json module', () => {
+  const coreJs = coreJsFixture(
+    {
+      'modules/es.a.js': `require('../modules/es.a.one');`,
+      'modules/es.a.one.js': `require('../modules/es.a.two');`,
+      'modules/es.a.two.js': `var $ = require('../internals/export'); $({ global: true }, { two: 1 });`,
+      'internals/export.js': ``,
+    },
+    { modules: ['es.a'] },
+  );
+  assert.deepEqual(collectModules(coreJs, {}).get('es.a')?.triples, [{ kind: 'global', name: 'two' }]);
+});
+
+test('a require of another data.json module is not a submodule', () => {
+  const coreJs = coreJsFixture({
+    'modules/es.a.js': `require('../modules/es.b'); var $ = require('../internals/export'); $({ global: true }, { a: 1 });`,
+    'modules/es.b.js': `var $ = require('../internals/export'); $({ global: true }, { b: 1 });`,
+    'internals/export.js': ``,
+  });
+  const modules = collectModules(coreJs, {});
+  assert.deepEqual(modules.get('es.a')?.triples, [{ kind: 'global', name: 'a' }]);
+  assert.equal(modules.get('es.a')?.files.length, 2);
+});
+
+test('a submodule without an owner fails', () => {
+  const coreJs = coreJsFixture({ 'modules/es.lost.js': `` }, { modules: [] });
+  assert.match(problemsOf(() => collectModules(coreJs, {})).join('\n'), /es\.lost.*without owner/);
+});
+
+test('esnext modules without an owner are ignored', () => {
+  const coreJs = coreJsFixture({ 'modules/esnext.thing.js': `` }, { modules: [] });
+  assert.equal(collectModules(coreJs, {}).size, 0);
+});
+
+test('a manual pair replaces the parsed triples', () => {
+  const coreJs = coreJsFixture({
+    'modules/es.a.js': `var $ = require('../internals/export'); $({ global: true }, { parsed: 1 });`,
+    'internals/export.js': ``,
+  });
+  const manual = { 'es.a': { triples: [{ kind: 'global', name: 'manual' } as const], reason: 'test' } };
+  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.triples, [{ kind: 'global', name: 'manual' }]);
+});
+
+test('a manual pair silences the unresolved definitions of its module', () => {
+  const coreJs = coreJsFixture({
+    'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
+    'internals/export.js': ``,
+  });
+  const manual = { 'es.a': { triples: [{ kind: 'global', name: 'manual' } as const], reason: 'test' } };
+  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.triples, [{ kind: 'global', name: 'manual' }]);
+});
+
+test('an unresolved definition without a manual pair fails', () => {
+  const coreJs = coreJsFixture({
+    'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
+    'internals/export.js': ``,
+  });
+  assert.match(
+    problemsOf(() => collectModules(coreJs, {})).join('\n'),
+    /unresolved definition in es\.a: modules\/es\.a\.js line 1: /,
+  );
+});
+
+test('an unresolved definition in a submodule names the submodule file', () => {
+  const coreJs = coreJsFixture(
+    {
+      'modules/es.a.js': `require('../modules/es.a.sub');`,
+      'modules/es.a.sub.js': `var $ = require('../internals/export');\n$(options, {});`,
+      'internals/export.js': ``,
+    },
+    { modules: ['es.a'] },
+  );
+  assert.deepEqual(
+    problemsOf(() => collectModules(coreJs, {})),
+    ['unresolved definition in es.a: modules/es.a.sub.js line 2: $ with options that are not an object literal'],
+  );
+});
+
+test('a manual pair for an unknown module fails', () => {
+  const coreJs = coreJsFixture({ 'modules/es.a.js': `` });
+  const manual = { 'es.gone': { triples: [], reason: 'test' } };
+  assert.match(problemsOf(() => collectModules(coreJs, manual)).join('\n'), /es\.gone/);
+});
+
+test('all problems are thrown together', () => {
+  const coreJs = coreJsFixture(
+    {
+      'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
+      'modules/es.lost.js': ``,
+      'internals/export.js': ``,
+    },
+    { modules: ['es.a'] },
+  );
+  assert.equal(problemsOf(() => collectModules(coreJs, {})).length, 2);
+});
+
+test('files include internals transitively and stop on a cycle', () => {
+  const coreJs = coreJsFixture({
+    'modules/es.a.js': `require('../internals/x');`,
+    'internals/x.js': `require('../internals/y');`,
+    'internals/y.js': `require('../internals/x');`,
+  });
+  assert.equal(collectModules(coreJs, {}).get('es.a')?.files.length, 3);
+});
+
+test('submodules that require each other terminate without duplicate files', () => {
+  const coreJs = coreJsFixture(
+    {
+      'modules/es.a.js': `require('../modules/es.a.one');`,
+      'modules/es.a.one.js': `require('../modules/es.a.two');`,
+      'modules/es.a.two.js': `require('../modules/es.a.one'); require('../internals/x');`,
+      'internals/x.js': ``,
+    },
+    { modules: ['es.a'] },
+  );
+  assert.equal(collectModules(coreJs, {}).get('es.a')?.files.length, 4);
+});

@@ -1,6 +1,6 @@
 import { checkComments } from './comments.ts';
 import { analyzeDependencies, pickEntry } from './dependencies.ts';
-import { findId } from './ids.ts';
+import { findIds } from './ids.ts';
 import { COMMENT_EXCEPTIONS, INTERNAL_OBJECTS, MANUAL_PAIRS, NOT_FEATURES } from './lists.ts';
 import { readModules } from './modules.ts';
 import { GenerationError, type CoreJs, type FeatureRow, type Table } from './types.ts';
@@ -69,8 +69,7 @@ export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Gene
     }
     if (pair?.ids === undefined) {
       for (const triple of info.triples) {
-        const id = findId(triple, bcd.ids);
-        if (id !== undefined) {
+        for (const id of findIds(triple, bcd.ids)) {
           ids.add(id);
         }
       }

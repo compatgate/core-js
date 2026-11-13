@@ -20,6 +20,25 @@ export function findId(triple: Triple, ids: ReadonlySet<string>): string | undef
   return candidates(triple).find(id => ids.has(id));
 }
 
+/**
+ * The ids of a triple. A global has a second one: compatgate names `new X()` by the constructor entry `api.X.X` when
+ * BCD has it, and `X()` by the first candidate. A consumer gets either id from a finding, so each needs a row.
+ */
+export function findIds(triple: Triple, ids: ReadonlySet<string>): string[] {
+  const result: string[] = [];
+  const first = findId(triple, ids);
+  if (first !== undefined) {
+    result.push(first);
+  }
+  if (triple.kind === 'global') {
+    const constructed = `api.${triple.name}.${triple.name}`;
+    if (ids.has(constructed)) {
+      result.push(constructed);
+    }
+  }
+  return result;
+}
+
 /** Every dot-joined path to an object with `__compat`. The top-level `__meta` and `browsers` are not features. */
 export function bcdIds(bcd: object): Set<string> {
   const ids = new Set<string>();

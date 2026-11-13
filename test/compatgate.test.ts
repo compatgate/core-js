@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createResolver, type Resolver } from '@compatgate/core';
-import { bcdIds, findId } from '../generator/ids.ts';
+import { bcdIds, findIds } from '../generator/ids.ts';
 import { loadCoreJs } from '../generator/load.ts';
 import { collectModules } from '../generator/modules.ts';
 import type { Table, Triple } from '../generator/types.ts';
@@ -66,12 +66,13 @@ const UNREPORTED_OBJECT =
 const PARAMETER = 'The id is an argument of a call, and the detector does not check arguments.';
 const PROPERTY_READ = 'The feature is a property, and on an unknown receiver the detector counts only method calls.';
 const WORKER =
-  'The detector checks code of a window: the global `self` is `api.Window.self`, and no code reaches the member ' +
-  'of `WorkerGlobalScope`.';
+  'A bare `self` is an alias of the global object and gives no finding, and `window.self` is `api.Window.self`: ' +
+  'no code reaches the member of `WorkerGlobalScope`.';
 // A defect of compatgate. When compatgate reports the real name, the exception fails as stale.
 const LEGACY_NAME =
-  'BCD names the method without the underscores of `__defineGetter__`, and the detector looks a call up by the BCD ' +
-  'name: `x.__defineGetter__()` gives no finding, `x.defineGetter()` does.';
+  'BCD names the legacy `__x__` members without the underscores, and the detector looks a name up by the BCD key: ' +
+  '`x.__defineGetter__()` gives no finding, `x.defineGetter()` does. `__proto__` is also a property, which the ' +
+  'detector does not count on an unknown receiver.';
 
 /** Table features that the detector does not report, grouped by the reason. */
 const EXCEPTION_GROUPS: ReadonlyArray<{ reason: string; ids: readonly string[] }> = [
@@ -166,9 +167,6 @@ const EXCEPTION_GROUPS: ReadonlyArray<{ reason: string; ids: readonly string[] }
       'api.URL.toString',
       'api.URLSearchParams.sort',
       'api.URLSearchParams.toString',
-      'javascript.builtins.Array.filter',
-      'javascript.builtins.Array.indexOf',
-      'javascript.builtins.Array.lastIndexOf',
       'javascript.builtins.ArrayBuffer.slice',
       'javascript.builtins.Function.name',
       'javascript.builtins.Iterator.filter',
@@ -276,7 +274,7 @@ const EXCEPTION_GROUPS: ReadonlyArray<{ reason: string; ids: readonly string[] }
       'javascript.builtins.Error.Error.options_cause_parameter',
     ],
   },
-  { reason: PROPERTY_READ, ids: ['javascript.builtins.Error.cause', 'javascript.builtins.Object.proto'] },
+  { reason: PROPERTY_READ, ids: ['javascript.builtins.Error.cause'] },
   { reason: WORKER, ids: ['api.WorkerGlobalScope.self'] },
   {
     reason: LEGACY_NAME,
@@ -285,6 +283,7 @@ const EXCEPTION_GROUPS: ReadonlyArray<{ reason: string; ids: readonly string[] }
       'javascript.builtins.Object.defineSetter',
       'javascript.builtins.Object.lookupGetter',
       'javascript.builtins.Object.lookupSetter',
+      'javascript.builtins.Object.proto',
     ],
   },
 ];
@@ -347,8 +346,7 @@ function triplesById(): Map<string, Triple[]> {
   const result = new Map<string, Triple[]>();
   for (const info of collectModules(loadCoreJs()).values()) {
     for (const triple of info.triples) {
-      const id = findId(triple, ids);
-      if (id !== undefined) {
+      for (const id of findIds(triple, ids)) {
         result.set(id, [...(result.get(id) ?? []), triple]);
       }
     }
@@ -392,23 +390,52 @@ function access(member: string): string {
   return member.startsWith('@@') ? `[Symbol.${member.slice(2)}]` : `.${member}`;
 }
 
+/**
+ * The receivers whose type the detector knows. A call on one names the method of that type exactly, so the check
+ * covers the object part of the id too. Typed arrays have no such receiver: `new Uint8Array()` has no known type.
+ */
+const TYPED_RECEIVERS: Readonly<Record<string, string>> = {
+  Array: '[]',
+  String: "''",
+  RegExp: '/a/',
+  Number: '(1)',
+  BigInt: '1n',
+  Boolean: 'true',
+  Set: 'new Set()',
+  Map: 'new Map()',
+};
+
 function form(id: string, triple: Triple): Form {
   switch (triple.kind) {
     case 'global':
-      return { code: `${triple.name}(); new ${triple.name}();`, roots: [], sameName: [] };
+      // compatgate names `new X()` by the constructor entry `api.X.X` and `X()` by the plain id.
+      return id === `api.${triple.name}.${triple.name}`
+        ? { code: `new ${triple.name}();`, roots: [], sameName: [] }
+        : { code: `${triple.name}();`, roots: [], sameName: [] };
     case 'static':
       return {
         code: `${triple.object}${access(triple.member)}();`,
         roots: [id.split('.').slice(0, -1).join('.'), ...symbolRoots(triple.member)],
         sameName: [],
       };
-    case 'proto':
+    case 'proto': {
+      const receiver = Object.hasOwn(TYPED_RECEIVERS, triple.object) ? TYPED_RECEIVERS[triple.object] : undefined;
+      if (receiver !== undefined) {
+        // A typed receiver is a use of its object: without the object the detector reports the object. The detector
+        // does not skip a name that another type supports here.
+        return {
+          code: `${receiver}${access(triple.member)}();`,
+          roots: [`javascript.builtins.${triple.object}`, ...symbolRoots(triple.member)],
+          sameName: [],
+        };
+      }
       // The code does not name the object, so the target need not support it.
       return {
         code: `x${access(triple.member)}();`,
         roots: symbolRoots(triple.member),
         sameName: (methodsByName.get(triple.member) ?? []).filter(other => other !== id),
       };
+    }
   }
 }
 

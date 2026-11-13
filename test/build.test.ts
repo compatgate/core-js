@@ -146,6 +146,15 @@ test('a row unions modules of one id and drops own modules from dependencies', (
   });
 });
 
+test('a global with a constructor entry gets a row for it with the same modules and dependencies', () => {
+  const ids = { ids: new Set([...bcd.ids, 'api.A.A']), version: '1.0.0' };
+  const table = buildTable(rows, ids, none);
+  assert.deepEqual(table.features['api.A.A'], table.features['api.A']);
+  assert.deepEqual(table.features['api.A.A'], { entry: 'core-js/stable/a', modules: ['es.a'], dependencies: [] });
+  // Without `api.B.B` in BCD the global `B` keeps one row.
+  assert.ok(!Object.hasOwn(table.features, 'api.B.B'));
+});
+
 test('features are sorted by code unit, not by locale', () => {
   const coreJs = coreJsFixture({ ...internals, 'modules/es.x.js': `` }, { entries: { 'core-js/stable/x': ['es.x'] } });
   const ids = { ids: new Set(['api.b', 'api.Z', 'api.a']), version: '1.0.0' };

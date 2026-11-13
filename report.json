@@ -17,6 +17,20 @@
       "bcd": "10.1"
     },
     {
+      "feature": "api.URL.URL",
+      "module": "web.url",
+      "browser": "ios",
+      "coreJs": "14.0",
+      "bcd": "14.5"
+    },
+    {
+      "feature": "api.URL.URL",
+      "module": "web.url",
+      "browser": "safari",
+      "coreJs": "14.0",
+      "bcd": "14.1"
+    },
+    {
       "feature": "api.URL.toJSON",
       "module": "web.url",
       "browser": "android",

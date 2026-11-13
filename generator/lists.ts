@@ -177,12 +177,17 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
   },
   'web.immediate': {
     ids: ['api.Window.clearImmediate', 'api.Window.setImmediate'],
-    reason: 'BCD describes the global functions as members of `Window`, which the lookup for a global does not try.',
+    reason:
+      'BCD describes the global functions as members of `Window`. For a global compatgate also tries ' +
+      '`api.<interface>.X` for `Window` and the interfaces it inherits from WebIDL; the generator does not load ' +
+      'that inheritance, so these ids are given by hand.',
   },
   'web.self': {
     ids: ['api.Window.self', 'api.WorkerGlobalScope.self'],
     reason:
-      'BCD describes `self` as a member of `Window` and `WorkerGlobalScope`, which the lookup for a global does not try.',
+      'BCD describes `self` as a member of `Window` and `WorkerGlobalScope`. For a global compatgate also tries ' +
+      '`api.<interface>.X` for `Window` and the interfaces it inherits from WebIDL; the generator does not load ' +
+      'that inheritance, so these ids are given by hand.',
   },
   'web.url': WRAPS_FETCH,
   'web.url-search-params': WRAPS_FETCH,

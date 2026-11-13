@@ -16,6 +16,13 @@
       ],
       "dependencies": []
     },
+    "api.DOMException.DOMException": {
+      "entry": "core-js/stable/dom-exception/constructor",
+      "modules": [
+        "web.dom-exception.constructor"
+      ],
+      "dependencies": []
+    },
     "api.DOMException.code": {
       "entry": "core-js/stable/dom-exception/constructor",
       "modules": [
@@ -108,6 +115,13 @@
       "dependencies": []
     },
     "api.URL": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.URL": {
       "entry": "core-js/stable/url/parse",
       "modules": [
         "web.url"
@@ -254,6 +268,14 @@
       "dependencies": []
     },
     "api.URLSearchParams.@@iterator": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.URLSearchParams": {
       "entry": "core-js/stable/url/parse",
       "modules": [
         "web.url",

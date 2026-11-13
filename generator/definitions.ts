@@ -98,7 +98,7 @@ export function findDefinitions(source: string): Definitions {
   return result.definitions();
 }
 
-function collectNodes(program: Node): AnyNode[] {
+export function collectNodes(program: Node): AnyNode[] {
   const nodes: AnyNode[] = [];
   const stack: Node[] = [program];
   for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
@@ -161,7 +161,7 @@ function patternNames(pattern: Pattern): string[] {
  * gives a wrong value: a name declared once inside a function and used outside it as a global resolves to the inner
  * value, and nothing reports it.
  */
-class Scope {
+export class Scope {
   readonly #values = new Map<string, Array<Expression | null>>();
   readonly #reassigned = new Set<string>();
   /** Every value that a name receives, from a declaration or from `=`. */
@@ -347,6 +347,11 @@ class Scope {
     for (const name of names) {
       this.#reassigned.add(name);
     }
+  }
+
+  /** Whether the file declares the name anywhere: a variable, a function, a parameter, a class or a catch binding. */
+  declares(name: string): boolean {
+    return this.#values.has(name);
   }
 
   /** `undefined`: the file does not declare the name, so it is a global. `null`: the value is not a constant. */
@@ -692,7 +697,7 @@ function readExport(scope: Scope, result: Collector, call: CallExpression): void
 }
 
 /** The value of one option. A later duplicate key wins, as it does at run time. */
-function option(options: ObjectExpression, name: string): Expression | undefined {
+export function option(options: ObjectExpression, name: string): Expression | undefined {
   let value: Expression | undefined;
   for (const property of options.properties) {
     if (property.type !== 'Property' || property.computed) {

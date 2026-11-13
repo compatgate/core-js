@@ -53,7 +53,29 @@ Do not edit `table.json` and `report.json` by hand: they come from `pnpm generat
 
 - Only `release.yml` publishes, through npm trusted publishing (OIDC) with provenance. `prepublishOnly` stops a publish
   from a machine.
+- A push to `main` runs `release.yml`: it publishes when the `version` of `package.json` is not on npm, then tags
+  `v<version>` and creates the GitHub Release. Do not bump `version` by hand: `update.yml` raises the patch in its PR.
 - Creating the GitHub repository, the npm trusted publisher and the `npm` environment are steps of the owner.
+
+## Daily update
+
+- `update.yml` runs `scripts/update.ts` once a day and opens or refreshes the draft PR `update/dependencies`.
+  A PR of `GITHUB_TOKEN` starts no CI: mark it ready for review to run the checks.
+- The script installs, for each package, the newest stable version that is older than `minimumReleaseAge` of
+  `pnpm-workspace.yaml`. pnpm refuses a younger version, so a newer one would fail the job every day.
+- A failed generator or test does not stop the script: the failure text goes into the PR description for a decision.
+- `@compatgate/core` reads its own snapshot of BCD, which can lag behind the BCD of this repository. When the update
+  moves BCD ahead, `test/compatgate.test.ts` can fail on new ids until `@compatgate/core` releases a newer snapshot.
+  Wait for that release; do not add exceptions for ids that the detector will know soon.
+
+## CI
+
+- Actions are pinned by commit SHA with the version in a comment. Every checkout sets `persist-credentials: false`.
+  A value of `${{ }}` reaches a `run` script through `env`, never inline. Every job has `timeout-minutes` and the
+  smallest `permissions`.
+- The repository runs `.ts` files as they are, so workflows take Node from `.nvmrc` (24). `engines` stays
+  `>=22.12.0`: it describes the built `dist` that consumers run.
+- A change of the workflows passes `actionlint` and `zizmor .github`.
 
 ## Before you finish
 

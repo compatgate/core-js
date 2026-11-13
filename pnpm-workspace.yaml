@@ -1,3 +1,6 @@
 allowBuilds:
   # The postinstall of core-js only prints a banner.
   core-js: false
+# Minutes that a release must age before pnpm installs it (the default of pnpm 12, set here so that it is visible).
+# scripts/update.ts reads this value to pick versions that pnpm accepts.
+minimumReleaseAge: 1440

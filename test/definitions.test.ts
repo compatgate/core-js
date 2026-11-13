@@ -422,3 +422,196 @@ test('requires are split into modules and internals', () => {
     internals: ['export'],
   });
 });
+
+test('a local constructor that $ exports as a global stands for that global', () => {
+  const src = `var $ = require('../internals/export');
+    var defineBuiltIn = require('../internals/define-built-in');
+    var setToStringTag = require('../internals/set-to-string-tag');
+    var URLConstructor = function URL(url) {};
+    var URLPrototype = URLConstructor.prototype;
+    defineBuiltIn(URLPrototype, 'toJSON', function () {});
+    defineBuiltIn(URLConstructor, 'createObjectURL', function () {});
+    setToStringTag(URLConstructor, 'URL');
+    $({ global: true, constructor: true }, { URL: URLConstructor });`;
+  assert.deepEqual(findDefinitions(src), {
+    triples: [
+      { kind: 'proto', object: 'URL', member: 'toJSON' },
+      { kind: 'static', object: 'URL', member: 'createObjectURL' },
+      { kind: 'proto', object: 'URL', member: '@@toStringTag' },
+      { kind: 'global', name: 'URL' },
+    ],
+    unresolved: [],
+    requires: { modules: [], internals: ['export', 'define-built-in', 'set-to-string-tag'] },
+  });
+});
+
+test('both branches of a conditional export stand for the global', () => {
+  const src = `var $ = require('../internals/export');
+    var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
+    var $DOMException = function DOMException() {};
+    var NativeDOMException = function () {};
+    defineBuiltInAccessor($DOMException.prototype, 'code', {});
+    defineBuiltInAccessor(NativeDOMException.prototype, 'name', {});
+    $({ global: true }, { DOMException: FORCED ? $DOMException : NativeDOMException });`;
+  const result = findDefinitions(src);
+  assert.deepEqual(result.unresolved, []);
+  assert.deepEqual(result.triples, [
+    { kind: 'proto', object: 'DOMException', member: 'code' },
+    { kind: 'proto', object: 'DOMException', member: 'name' },
+    { kind: 'global', name: 'DOMException' },
+  ]);
+});
+
+/** One unresolved definition at line 4, next to the triples that the export of the source gives. */
+function assertUnresolvedAtLine4(src: string): void {
+  const result = findDefinitions(src);
+  assert.equal(result.unresolved.length, 1, result.unresolved.join('\n'));
+  assert.match(result.unresolved[0] ?? '', /^line 4: defineBuiltIn with an object that is not a constant$/);
+}
+
+test('a name that $ exports under two globals goes to unresolved', () => {
+  assertUnresolvedAtLine4(`var $ = require('../internals/export');
+    var defineBuiltIn = require('../internals/define-built-in');
+    var C = function () {};
+    defineBuiltIn(C.prototype, 'x', function () {});
+    $({ global: true }, { A: C, B: C });`);
+});
+
+test('$ with a target does not make a name stand for a global', () => {
+  assertUnresolvedAtLine4(`var $ = require('../internals/export');
+    var defineBuiltIn = require('../internals/define-built-in');
+    var C = function () {};
+    defineBuiltIn(C.prototype, 'x', function () {});
+    $({ target: 'Object', stat: true }, { C: C });`);
+});
+
+test('a guard A && A.prototype resolves to A.prototype', () => {
+  const src = `var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
+    var globalThis = require('../internals/global-this');
+    var NativeSymbol = globalThis.Symbol;
+    var SymbolPrototype = NativeSymbol && NativeSymbol.prototype;
+    defineBuiltInAccessor(SymbolPrototype, 'description', {});`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'Symbol', member: 'description' }]);
+});
+
+test('a guard by another name goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var P = FLAG && Array.prototype;
+    defineBuiltIn(P, 'at', function () {});`,
+    /^line 3: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+test('a chained assignment resolves to the member that receives the value', () => {
+  const src = `var defineBuiltIn = require('../internals/define-built-in');
+    var create = require('../internals/object-create');
+    var getBuiltIn = require('../internals/get-built-in');
+    var DOMExceptionPrototype = getBuiltIn('DOMException').prototype = create(Error.prototype);
+    defineBuiltIn(DOMExceptionPrototype, 'x', function () {});`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'DOMException', member: 'x' }]);
+});
+
+test('a name whose values all give one object resolves', () => {
+  const src = `var defineBuiltIn = require('../internals/define-built-in');
+    var getBuiltIn = require('../internals/get-built-in');
+    var globalThis = require('../internals/global-this');
+    var PromisePrototype = getBuiltIn('Promise').prototype;
+    var NativePromise;
+    NativePromise = globalThis.Promise;
+    if (FLAG) PromisePrototype = NativePromise && NativePromise.prototype;
+    defineBuiltIn(PromisePrototype, 'then', function () {});`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'Promise', member: 'then' }]);
+});
+
+test('a name that a loop, an operator or a pattern changes goes to unresolved', () => {
+  for (const change of ['for (P in O) {}', 'P += 1;', '[P] = list;', 'P++;']) {
+    assertOneUnresolved(
+      `var defineBuiltIn = require('../internals/define-built-in');
+    P = Array.prototype;
+    ${change}
+    defineBuiltIn(P, 'at', function () {});`,
+      /^line 4: defineBuiltIn with an object that is not a constant$/,
+    );
+  }
+});
+
+test('a name that a for-in loop declares goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    for (var P in O) {}
+    P = Array.prototype;
+    defineBuiltIn(P, 'at', function () {});`,
+    /^line 4: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+test('defineBuiltIns gives a member for each key of the source', () => {
+  const src = `var defineBuiltIns = require('../internals/define-built-ins');
+    var getBuiltIn = require('../internals/get-built-in');
+    var URLSearchParamsPrototype = getBuiltIn('URLSearchParams').prototype;
+    defineBuiltIns(URLSearchParamsPrototype, { append: function () {}, 'delete': function () {} }, { enumerable: true });`;
+  assert.deepEqual(findDefinitions(src).triples, [
+    { kind: 'proto', object: 'URLSearchParams', member: 'append' },
+    { kind: 'proto', object: 'URLSearchParams', member: 'delete' },
+  ]);
+});
+
+test('the result of collection is the constructor that it names', () => {
+  const src = `var collection = require('../internals/collection');
+    var defineBuiltIns = require('../internals/define-built-ins');
+    var $WeakMap = collection('WeakMap', wrapper, collectionWeak);
+    var WeakMapPrototype = $WeakMap.prototype;
+    defineBuiltIns(WeakMapPrototype, { set: function set(key, value) {} });`;
+  assert.deepEqual(findDefinitions(src).triples, [
+    { kind: 'global', name: 'WeakMap' },
+    { kind: 'proto', object: 'WeakMap', member: 'set' },
+  ]);
+});
+
+test('defineBuiltIns with a source that is not an object literal goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIns = require('../internals/define-built-ins');
+    defineBuiltIns(Array.prototype, methods);`,
+    /^line 2: defineBuiltIns with a source that is not an object literal$/,
+  );
+});
+
+test('defineSymbolToPrimitive gives Symbol.prototype.@@toPrimitive', () => {
+  const src = `var defineSymbolToPrimitive = require('../internals/symbol-define-to-primitive');
+    defineSymbolToPrimitive();`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'Symbol', member: '@@toPrimitive' }]);
+});
+
+test('fixRegExpWellKnownSymbolLogic gives the String method and the RegExp symbol method', () => {
+  const src = `var fixRegExpWellKnownSymbolLogic = require('../internals/fix-regexp-well-known-symbol-logic');
+    fixRegExpWellKnownSymbolLogic('match', function (MATCH, nativeMatch) { return []; });`;
+  assert.deepEqual(findDefinitions(src).triples, [
+    { kind: 'proto', object: 'String', member: 'match' },
+    { kind: 'proto', object: 'RegExp', member: '@@match' },
+  ]);
+});
+
+test('createTypedArrayConstructor with CLAMPED gives the global Uint8ClampedArray', () => {
+  const src = `var createTypedArrayConstructor = require('../internals/typed-array-constructor');
+    createTypedArrayConstructor('Uint8', function (init) {}, true);`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'global', name: 'Uint8ClampedArray' }]);
+});
+
+test('createTypedArrayConstructor with an unknown CLAMPED goes to unresolved', () => {
+  assertOneUnresolved(
+    `var createTypedArrayConstructor = require('../internals/typed-array-constructor');
+    createTypedArrayConstructor('Uint8', function (init) {}, CLAMPED);`,
+    /^line 2: createTypedArrayConstructor with a CLAMPED argument that is not a constant$/,
+  );
+});
+
+test('a parameter that also receives a value goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    function f(P) { P = Array.prototype; }
+    var P = Array.prototype;
+    defineBuiltIn(P, 'at', function () {});`,
+    /^line 4: defineBuiltIn with an object that is not a constant$/,
+  );
+});

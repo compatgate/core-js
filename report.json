@@ -1,0 +1,972 @@
+{
+  "coreJs": "3.51.0",
+  "bcd": "8.1.8",
+  "discrepancies": [
+    {
+      "feature": "api.DOMTokenList.forEach",
+      "module": "web.dom-collections.for-each",
+      "browser": "ios",
+      "coreJs": "10.0",
+      "bcd": "10.3"
+    },
+    {
+      "feature": "api.DOMTokenList.forEach",
+      "module": "web.dom-collections.for-each",
+      "browser": "safari",
+      "coreJs": "10.0",
+      "bcd": "10.1"
+    },
+    {
+      "feature": "api.URL.toJSON",
+      "module": "web.url",
+      "browser": "android",
+      "coreJs": "67",
+      "bcd": "71"
+    },
+    {
+      "feature": "api.URL.toJSON",
+      "module": "web.url",
+      "browser": "chrome",
+      "coreJs": "67",
+      "bcd": "71"
+    },
+    {
+      "feature": "api.URL.toJSON",
+      "module": "web.url",
+      "browser": "chrome-android",
+      "coreJs": "67",
+      "bcd": "71"
+    },
+    {
+      "feature": "api.URL.toJSON",
+      "module": "web.url",
+      "browser": "opera",
+      "coreJs": "54",
+      "bcd": "58"
+    },
+    {
+      "feature": "api.URL.toJSON",
+      "module": "web.url",
+      "browser": "samsung",
+      "coreJs": "9.0",
+      "bcd": "10.0"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "android",
+      "coreJs": "67",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "chrome",
+      "coreJs": "67",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "chrome-android",
+      "coreJs": "67",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "edge",
+      "coreJs": "79",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "firefox",
+      "coreJs": "57",
+      "bcd": "112"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "firefox-android",
+      "coreJs": "57",
+      "bcd": "112"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "ios",
+      "coreJs": "14.0",
+      "bcd": "17"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "opera",
+      "coreJs": "54",
+      "bcd": "99"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "safari",
+      "coreJs": "14.0",
+      "bcd": "17"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url",
+      "browser": "samsung",
+      "coreJs": "9.0",
+      "bcd": "23.0"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "android",
+      "coreJs": "67",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "chrome",
+      "coreJs": "67",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "chrome-android",
+      "coreJs": "67",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "edge",
+      "coreJs": "79",
+      "bcd": "113"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "firefox",
+      "coreJs": "57",
+      "bcd": "112"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "firefox-android",
+      "coreJs": "57",
+      "bcd": "112"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "ios",
+      "coreJs": "14.0",
+      "bcd": "17"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "opera",
+      "coreJs": "54",
+      "bcd": "99"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "safari",
+      "coreJs": "14.0",
+      "bcd": "17"
+    },
+    {
+      "feature": "api.URLSearchParams.size",
+      "module": "web.url-search-params",
+      "browser": "samsung",
+      "coreJs": "9.0",
+      "bcd": "23.0"
+    },
+    {
+      "feature": "api.WorkerGlobalScope.self",
+      "module": "web.self",
+      "browser": "firefox-android",
+      "coreJs": "31",
+      "bcd": "34"
+    },
+    {
+      "feature": "api.btoa",
+      "module": "web.btoa",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "api.queueMicrotask",
+      "module": "web.queue-microtask",
+      "browser": "firefox-android",
+      "coreJs": "69",
+      "bcd": "79"
+    },
+    {
+      "feature": "api.setInterval",
+      "module": "web.timers",
+      "browser": "android",
+      "coreJs": "1.5",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "api.setTimeout",
+      "module": "web.timers",
+      "browser": "android",
+      "coreJs": "1.5",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@species",
+      "module": "es.array.species",
+      "browser": "edge",
+      "coreJs": "13",
+      "bcd": "79"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.copy-within",
+      "browser": "ios",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.copy-within",
+      "browser": "safari",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.fill",
+      "browser": "ios",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.fill",
+      "browser": "safari",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.find",
+      "browser": "ios",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.find",
+      "browser": "safari",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.find-index",
+      "browser": "ios",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.@@unscopables",
+      "module": "es.array.find-index",
+      "browser": "safari",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Array.isArray",
+      "module": "es.array.is-array",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Array.isArray",
+      "module": "es.array.is-array",
+      "browser": "ios",
+      "coreJs": "3.0",
+      "bcd": "5"
+    },
+    {
+      "feature": "javascript.builtins.Array.isArray",
+      "module": "es.array.is-array",
+      "browser": "safari",
+      "coreJs": "4.0",
+      "bcd": "5"
+    },
+    {
+      "feature": "javascript.builtins.ArrayBuffer.@@species",
+      "module": "es.array-buffer.constructor",
+      "browser": "android",
+      "coreJs": "4.4",
+      "bcd": "51"
+    },
+    {
+      "feature": "javascript.builtins.ArrayBuffer.@@species",
+      "module": "es.array-buffer.constructor",
+      "browser": "chrome",
+      "coreJs": "28",
+      "bcd": "51"
+    },
+    {
+      "feature": "javascript.builtins.ArrayBuffer.@@species",
+      "module": "es.array-buffer.constructor",
+      "browser": "chrome-android",
+      "coreJs": "28",
+      "bcd": "51"
+    },
+    {
+      "feature": "javascript.builtins.ArrayBuffer.@@species",
+      "module": "es.array-buffer.constructor",
+      "browser": "firefox",
+      "coreJs": "44",
+      "bcd": "48"
+    },
+    {
+      "feature": "javascript.builtins.ArrayBuffer.@@species",
+      "module": "es.array-buffer.constructor",
+      "browser": "firefox-android",
+      "coreJs": "44",
+      "bcd": "48"
+    },
+    {
+      "feature": "javascript.builtins.ArrayBuffer.@@species",
+      "module": "es.array-buffer.constructor",
+      "browser": "opera",
+      "coreJs": "15",
+      "bcd": "38"
+    },
+    {
+      "feature": "javascript.builtins.ArrayBuffer.@@species",
+      "module": "es.array-buffer.constructor",
+      "browser": "samsung",
+      "coreJs": "1.5",
+      "bcd": "5.0"
+    },
+    {
+      "feature": "javascript.builtins.Date.getYear",
+      "module": "es.date.get-year",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Date.now",
+      "module": "es.date.now",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Date.now",
+      "module": "es.date.now",
+      "browser": "ios",
+      "coreJs": "3.0",
+      "bcd": "4"
+    },
+    {
+      "feature": "javascript.builtins.Date.setYear",
+      "module": "es.date.set-year",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Date.toGMTString",
+      "module": "es.date.to-gmt-string",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Date.toString",
+      "module": "es.date.to-string",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Function.bind",
+      "module": "es.function.bind",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Function.bind",
+      "module": "es.function.bind",
+      "browser": "ios",
+      "coreJs": "5.0",
+      "bcd": "6"
+    },
+    {
+      "feature": "javascript.builtins.Function.name",
+      "module": "es.function.name",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Function.name",
+      "module": "es.function.name",
+      "browser": "chrome",
+      "coreJs": "5",
+      "bcd": "15"
+    },
+    {
+      "feature": "javascript.builtins.Function.name",
+      "module": "es.function.name",
+      "browser": "edge",
+      "coreJs": "12",
+      "bcd": "14"
+    },
+    {
+      "feature": "javascript.builtins.Function.name",
+      "module": "es.function.name",
+      "browser": "ios",
+      "coreJs": "3.0",
+      "bcd": "6"
+    },
+    {
+      "feature": "javascript.builtins.Function.name",
+      "module": "es.function.name",
+      "browser": "safari",
+      "coreJs": "4.0",
+      "bcd": "6"
+    },
+    {
+      "feature": "javascript.builtins.Iterator.@@dispose",
+      "module": "es.iterator.dispose",
+      "browser": "firefox",
+      "coreJs": "135",
+      "bcd": "141"
+    },
+    {
+      "feature": "javascript.builtins.Iterator.@@dispose",
+      "module": "es.iterator.dispose",
+      "browser": "firefox-android",
+      "coreJs": "135",
+      "bcd": "141"
+    },
+    {
+      "feature": "javascript.builtins.Math.acosh",
+      "module": "es.math.acosh",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.asinh",
+      "module": "es.math.asinh",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.atanh",
+      "module": "es.math.atanh",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.cbrt",
+      "module": "es.math.cbrt",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.cosh",
+      "module": "es.math.cosh",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.expm1",
+      "module": "es.math.expm1",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.fround",
+      "module": "es.math.fround",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.hypot",
+      "module": "es.math.hypot",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.imul",
+      "module": "es.math.imul",
+      "browser": "opera",
+      "coreJs": "15",
+      "bcd": "16"
+    },
+    {
+      "feature": "javascript.builtins.Math.log10",
+      "module": "es.math.log10",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.log1p",
+      "module": "es.math.log1p",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.log2",
+      "module": "es.math.log2",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.sinh",
+      "module": "es.math.sinh",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.tanh",
+      "module": "es.math.tanh",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Math.trunc",
+      "module": "es.math.trunc",
+      "browser": "safari",
+      "coreJs": "7.1",
+      "bcd": "8"
+    },
+    {
+      "feature": "javascript.builtins.Number.isFinite",
+      "module": "es.number.is-finite",
+      "browser": "android",
+      "coreJs": "4.1",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Number.isNaN",
+      "module": "es.number.is-nan",
+      "browser": "android",
+      "coreJs": "4.1",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Number.isNaN",
+      "module": "es.number.is-nan",
+      "browser": "chrome",
+      "coreJs": "19",
+      "bcd": "25"
+    },
+    {
+      "feature": "javascript.builtins.Object.create",
+      "module": "es.object.create",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Object.create",
+      "module": "es.object.create",
+      "browser": "ios",
+      "coreJs": "3.0",
+      "bcd": "5"
+    },
+    {
+      "feature": "javascript.builtins.Object.create",
+      "module": "es.object.create",
+      "browser": "safari",
+      "coreJs": "4.0",
+      "bcd": "5"
+    },
+    {
+      "feature": "javascript.builtins.Object.defineProperty",
+      "module": "es.object.define-property",
+      "browser": "ios",
+      "coreJs": "5.0",
+      "bcd": "6"
+    },
+    {
+      "feature": "javascript.builtins.Object.is",
+      "module": "es.object.is",
+      "browser": "android",
+      "coreJs": "4.1",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Object.proto",
+      "module": "es.object.proto",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Promise.allSettled",
+      "module": "es.promise.all-settled",
+      "browser": "firefox-android",
+      "coreJs": "71",
+      "bcd": "79"
+    },
+    {
+      "feature": "javascript.builtins.RegExp.dotAll",
+      "module": "es.regexp.dot-all",
+      "browser": "firefox-android",
+      "coreJs": "78",
+      "bcd": "79"
+    },
+    {
+      "feature": "javascript.builtins.RegExp.escape",
+      "module": "es.regexp.escape",
+      "browser": "opera",
+      "coreJs": "120",
+      "bcd": "121"
+    },
+    {
+      "feature": "javascript.builtins.String.anchor",
+      "module": "es.string.anchor",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.big",
+      "module": "es.string.big",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.blink",
+      "module": "es.string.blink",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.bold",
+      "module": "es.string.bold",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.codePointAt",
+      "module": "es.string.code-point-at",
+      "browser": "samsung",
+      "coreJs": "3.4",
+      "bcd": "4.0"
+    },
+    {
+      "feature": "javascript.builtins.String.fixed",
+      "module": "es.string.fixed",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.fontcolor",
+      "module": "es.string.fontcolor",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.fontsize",
+      "module": "es.string.fontsize",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.fromCodePoint",
+      "module": "es.string.from-code-point",
+      "browser": "samsung",
+      "coreJs": "3.4",
+      "bcd": "4.0"
+    },
+    {
+      "feature": "javascript.builtins.String.italics",
+      "module": "es.string.italics",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.link",
+      "module": "es.string.link",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.raw",
+      "module": "es.string.raw",
+      "browser": "samsung",
+      "coreJs": "3.4",
+      "bcd": "4.0"
+    },
+    {
+      "feature": "javascript.builtins.String.replaceAll",
+      "module": "es.string.replace-all",
+      "browser": "firefox-android",
+      "coreJs": "77",
+      "bcd": "79"
+    },
+    {
+      "feature": "javascript.builtins.String.small",
+      "module": "es.string.small",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.strike",
+      "module": "es.string.strike",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.sub",
+      "module": "es.string.sub",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.substr",
+      "module": "es.string.substr",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.String.sup",
+      "module": "es.string.sup",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.asyncDispose",
+      "module": "es.symbol.async-dispose",
+      "browser": "firefox",
+      "coreJs": "135",
+      "bcd": "141"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.asyncDispose",
+      "module": "es.symbol.async-dispose",
+      "browser": "firefox-android",
+      "coreJs": "135",
+      "bcd": "141"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.asyncIterator",
+      "module": "es.symbol.async-iterator",
+      "browser": "firefox",
+      "coreJs": "55",
+      "bcd": "57"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.asyncIterator",
+      "module": "es.symbol.async-iterator",
+      "browser": "firefox-android",
+      "coreJs": "55",
+      "bcd": "57"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "android",
+      "coreJs": "49",
+      "bcd": "70"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "chrome",
+      "coreJs": "49",
+      "bcd": "70"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "chrome-android",
+      "coreJs": "49",
+      "bcd": "70"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "edge",
+      "coreJs": "15",
+      "bcd": "79"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "firefox",
+      "coreJs": "51",
+      "bcd": "63"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "firefox-android",
+      "coreJs": "51",
+      "bcd": "63"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "ios",
+      "coreJs": "10.0",
+      "bcd": "12.2"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "opera",
+      "coreJs": "36",
+      "bcd": "57"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "safari",
+      "coreJs": "10.0",
+      "bcd": "12.1"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.description",
+      "module": "es.symbol",
+      "browser": "samsung",
+      "coreJs": "5.0",
+      "bcd": "10.0"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.dispose",
+      "module": "es.symbol.dispose",
+      "browser": "firefox",
+      "coreJs": "135",
+      "bcd": "141"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.dispose",
+      "module": "es.symbol.dispose",
+      "browser": "firefox-android",
+      "coreJs": "135",
+      "bcd": "141"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.hasInstance",
+      "module": "es.symbol.has-instance",
+      "browser": "firefox",
+      "coreJs": "49",
+      "bcd": "50"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.hasInstance",
+      "module": "es.symbol.has-instance",
+      "browser": "firefox-android",
+      "coreJs": "49",
+      "bcd": "50"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.iterator",
+      "module": "es.symbol.iterator",
+      "browser": "android",
+      "coreJs": "41",
+      "bcd": "43"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.iterator",
+      "module": "es.symbol.iterator",
+      "browser": "chrome",
+      "coreJs": "41",
+      "bcd": "43"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.iterator",
+      "module": "es.symbol.iterator",
+      "browser": "chrome-android",
+      "coreJs": "41",
+      "bcd": "43"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.iterator",
+      "module": "es.symbol.iterator",
+      "browser": "ios",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.iterator",
+      "module": "es.symbol.iterator",
+      "browser": "opera",
+      "coreJs": "28",
+      "bcd": "30"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.iterator",
+      "module": "es.symbol.iterator",
+      "browser": "safari",
+      "coreJs": "9.0",
+      "bcd": "10"
+    },
+    {
+      "feature": "javascript.builtins.Symbol.iterator",
+      "module": "es.symbol.iterator",
+      "browser": "samsung",
+      "coreJs": "3.4",
+      "bcd": "4.0"
+    },
+    {
+      "feature": "javascript.builtins.escape",
+      "module": "es.escape",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    },
+    {
+      "feature": "javascript.builtins.unescape",
+      "module": "es.unescape",
+      "browser": "android",
+      "coreJs": "3.0",
+      "bcd": "4.4"
+    }
+  ]
+}

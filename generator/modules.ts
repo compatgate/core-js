@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findDefinitions } from './definitions.ts';
-import { MANUAL_PAIRS } from './lists.ts';
+import { MANUAL_PAIRS, NOT_FEATURES } from './lists.ts';
 import { formatTriple, GenerationError, type CoreJs, type Triple } from './types.ts';
 
 export interface ModuleInfo {
@@ -14,7 +14,24 @@ export interface ModuleInfo {
  * Reads each module of `data.json` with the submodules it requires. A submodule is a file in `modules/` that is not
  * a `data.json` module: core-js splits one feature across such files, so their triples belong to the owner.
  */
-export function collectModules(coreJs: CoreJs, manual: typeof MANUAL_PAIRS = MANUAL_PAIRS): Map<string, ModuleInfo> {
+export function collectModules(
+  coreJs: CoreJs,
+  manual: typeof MANUAL_PAIRS = MANUAL_PAIRS,
+  notFeatures: typeof NOT_FEATURES = NOT_FEATURES,
+): Map<string, ModuleInfo> {
+  const { modules, problems } = readModules(coreJs, manual, notFeatures);
+  if (problems.length > 0) {
+    throw new GenerationError(problems);
+  }
+  return modules;
+}
+
+/** `collectModules` without the throw: the table build adds the problems of the later steps to these. */
+export function readModules(
+  coreJs: CoreJs,
+  manual: typeof MANUAL_PAIRS,
+  notFeatures: typeof NOT_FEATURES,
+): { modules: Map<string, ModuleInfo>; problems: string[] } {
   const known = new Set(coreJs.modules);
   const problems: string[] = [];
   const reached = new Set<string>();
@@ -73,7 +90,13 @@ export function collectModules(coreJs: CoreJs, manual: typeof MANUAL_PAIRS = MAN
     }
 
     if (Object.hasOwn(manual, name)) {
-      result.set(name, { triples: [...manual[name]!.triples], files });
+      const pair = manual[name]!;
+      result.set(name, { triples: 'triples' in pair ? [...pair.triples] : [...triples.values()], files });
+      continue;
+    }
+    // A module without a feature gets no row, so its unresolved definitions cannot hide a feature.
+    if (Object.hasOwn(notFeatures, name)) {
+      result.set(name, { triples: [...triples.values()], files });
       continue;
     }
     for (const detail of unresolved) {
@@ -89,8 +112,5 @@ export function collectModules(coreJs: CoreJs, manual: typeof MANUAL_PAIRS = MAN
     }
   }
 
-  if (problems.length > 0) {
-    throw new GenerationError(problems);
-  }
-  return result;
+  return { modules: result, problems };
 }

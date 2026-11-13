@@ -12,10 +12,10 @@ Guidance for AI agents and people who change `@compatgate/core-js`. This file ha
 
 ```sh
 pnpm install
-pnpm run check            # format, lint, tests, types (the generator check joins in the task that adds the generator)
+pnpm run check            # generator check, format, lint, tests, types
 pnpm test                 # node --test; Node 24 runs the TypeScript files as they are
 node --test test/load.test.ts   # one file
-pnpm generate             # writes table.json and report.json (not yet present)
+pnpm generate             # writes table.json and report.json
 ```
 
 ## Where to start

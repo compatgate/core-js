@@ -85,6 +85,24 @@ test('a manual pair silences the unresolved definitions of its module', () => {
   assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.triples, [{ kind: 'global', name: 'manual' }]);
 });
 
+test('a manual pair with ids keeps the parsed triples', () => {
+  const coreJs = coreJsFixture({
+    'modules/es.a.js': `var $ = require('../internals/export'); $({ global: true }, { parsed: 1 });`,
+    'internals/export.js': ``,
+  });
+  const manual = { 'es.a': { ids: ['javascript.builtins.Error.cause'], reason: 'test' } };
+  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.triples, [{ kind: 'global', name: 'parsed' }]);
+});
+
+test('a not-feature module silences its unresolved definitions', () => {
+  const coreJs = coreJsFixture({
+    'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
+    'internals/export.js': ``,
+  });
+  assert.equal(collectModules(coreJs, {}, { 'es.a': 'test' }).get('es.a')?.triples.length, 0);
+  assert.match(problemsOf(() => collectModules(coreJs, {}, {})).join('\n'), /unresolved definition in es\.a/);
+});
+
 test('an unresolved definition without a manual pair fails', () => {
   const coreJs = coreJsFixture({
     'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,

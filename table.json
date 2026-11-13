@@ -1,0 +1,3052 @@
+{
+  "coreJs": "3.51.0",
+  "bcd": "8.1.8",
+  "features": {
+    "api.CSSStyleDeclaration.@@iterator": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.DOMException": {
+      "entry": "core-js/stable/dom-exception/constructor",
+      "modules": [
+        "web.dom-exception.constructor",
+        "web.dom-exception.stack"
+      ],
+      "dependencies": []
+    },
+    "api.DOMException.code": {
+      "entry": "core-js/stable/dom-exception/constructor",
+      "modules": [
+        "web.dom-exception.constructor"
+      ],
+      "dependencies": [
+        "web.dom-exception.stack"
+      ]
+    },
+    "api.DOMException.message": {
+      "entry": "core-js/stable/dom-exception/constructor",
+      "modules": [
+        "web.dom-exception.constructor"
+      ],
+      "dependencies": [
+        "web.dom-exception.stack"
+      ]
+    },
+    "api.DOMException.name": {
+      "entry": "core-js/stable/dom-exception/constructor",
+      "modules": [
+        "web.dom-exception.constructor"
+      ],
+      "dependencies": [
+        "web.dom-exception.stack"
+      ]
+    },
+    "api.DOMTokenList.@@iterator": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.DOMTokenList.entries": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.DOMTokenList.forEach": {
+      "entry": "core-js/stable/dom-collections/for-each",
+      "modules": [
+        "web.dom-collections.for-each"
+      ],
+      "dependencies": []
+    },
+    "api.DOMTokenList.keys": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.DOMTokenList.values": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.NodeList.@@iterator": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.NodeList.entries": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.NodeList.forEach": {
+      "entry": "core-js/stable/dom-collections/for-each",
+      "modules": [
+        "web.dom-collections.for-each"
+      ],
+      "dependencies": []
+    },
+    "api.NodeList.keys": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.NodeList.values": {
+      "entry": "core-js/stable/dom-collections/iterator",
+      "modules": [
+        "web.dom-collections.iterator"
+      ],
+      "dependencies": []
+    },
+    "api.URL": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.canParse_static": {
+      "entry": "core-js/stable/url/can-parse",
+      "modules": [
+        "web.url.can-parse"
+      ],
+      "dependencies": [
+        "web.url"
+      ]
+    },
+    "api.URL.createObjectURL_static": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.hash": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.host": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.hostname": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.href": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.origin": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.parse_static": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url.parse"
+      ],
+      "dependencies": [
+        "web.url"
+      ]
+    },
+    "api.URL.password": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.pathname": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.port": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.protocol": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.revokeObjectURL_static": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.search": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.searchParams": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.toJSON": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url.to-json"
+      ],
+      "dependencies": []
+    },
+    "api.URL.toString": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URL.username": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.@@iterator": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.append": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.delete": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params",
+        "web.url-search-params.delete"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.entries": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.forEach": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.get": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.getAll": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.has": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params",
+        "web.url-search-params.has"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.keys": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.set": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.size": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params",
+        "web.url-search-params.size"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.sort": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.toString": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.values": {
+      "entry": "core-js/stable/url/parse",
+      "modules": [
+        "web.url",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.Window.clearImmediate": {
+      "entry": "core-js/stable/set-immediate",
+      "modules": [
+        "web.immediate"
+      ],
+      "dependencies": []
+    },
+    "api.Window.self": {
+      "entry": "core-js/stable/self",
+      "modules": [
+        "web.self"
+      ],
+      "dependencies": []
+    },
+    "api.Window.setImmediate": {
+      "entry": "core-js/stable/set-immediate",
+      "modules": [
+        "web.immediate"
+      ],
+      "dependencies": []
+    },
+    "api.WorkerGlobalScope.self": {
+      "entry": "core-js/stable/self",
+      "modules": [
+        "web.self"
+      ],
+      "dependencies": []
+    },
+    "api.atob": {
+      "entry": "core-js/stable/atob",
+      "modules": [
+        "web.atob"
+      ],
+      "dependencies": [
+        "web.dom-exception.constructor",
+        "web.dom-exception.stack"
+      ]
+    },
+    "api.btoa": {
+      "entry": "core-js/stable/btoa",
+      "modules": [
+        "web.btoa"
+      ],
+      "dependencies": [
+        "web.dom-exception.constructor",
+        "web.dom-exception.stack"
+      ]
+    },
+    "api.queueMicrotask": {
+      "entry": "core-js/stable/queue-microtask",
+      "modules": [
+        "web.queue-microtask"
+      ],
+      "dependencies": []
+    },
+    "api.setInterval": {
+      "entry": "core-js/stable/set-timeout",
+      "modules": [
+        "web.timers"
+      ],
+      "dependencies": []
+    },
+    "api.setTimeout": {
+      "entry": "core-js/stable/set-timeout",
+      "modules": [
+        "web.timers"
+      ],
+      "dependencies": []
+    },
+    "api.structuredClone": {
+      "entry": "core-js/stable/structured-clone",
+      "modules": [
+        "web.structured-clone"
+      ],
+      "dependencies": [
+        "es.set",
+        "web.dom-exception.constructor",
+        "web.dom-exception.stack"
+      ]
+    },
+    "javascript.builtins.AggregateError": {
+      "entry": "core-js/stable/promise/any",
+      "modules": [
+        "es.aggregate-error",
+        "es.aggregate-error.cause"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.@@iterator": {
+      "entry": "core-js/stable/array/keys",
+      "modules": [
+        "es.array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.@@species": {
+      "entry": "core-js/stable/array/virtual",
+      "modules": [
+        "es.array.species"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.@@unscopables": {
+      "entry": "core-js/stable/array/at",
+      "modules": [
+        "es.array.at",
+        "es.array.copy-within",
+        "es.array.fill",
+        "es.array.find",
+        "es.array.find-index",
+        "es.array.find-last",
+        "es.array.find-last-index",
+        "es.array.includes",
+        "es.array.iterator",
+        "es.array.to-reversed",
+        "es.array.to-sorted",
+        "es.array.to-spliced",
+        "es.array.unscopables.flat",
+        "es.array.unscopables.flat-map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.at": {
+      "entry": "core-js/stable/array/at",
+      "modules": [
+        "es.array.at"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.concat": {
+      "entry": "core-js/stable/array/concat",
+      "modules": [
+        "es.array.concat"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.copyWithin": {
+      "entry": "core-js/stable/array/copy-within",
+      "modules": [
+        "es.array.copy-within"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.entries": {
+      "entry": "core-js/stable/array/keys",
+      "modules": [
+        "es.array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.every": {
+      "entry": "core-js/stable/array/every",
+      "modules": [
+        "es.array.every"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.fill": {
+      "entry": "core-js/stable/array/fill",
+      "modules": [
+        "es.array.fill"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.filter": {
+      "entry": "core-js/stable/array/filter",
+      "modules": [
+        "es.array.filter"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.find": {
+      "entry": "core-js/stable/array/find",
+      "modules": [
+        "es.array.find"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.findIndex": {
+      "entry": "core-js/stable/array/find-index",
+      "modules": [
+        "es.array.find-index"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.findLast": {
+      "entry": "core-js/stable/array/find-last",
+      "modules": [
+        "es.array.find-last"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.findLastIndex": {
+      "entry": "core-js/stable/array/find-last-index",
+      "modules": [
+        "es.array.find-last-index"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.flat": {
+      "entry": "core-js/stable/array/flat",
+      "modules": [
+        "es.array.flat"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.flatMap": {
+      "entry": "core-js/stable/array/flat-map",
+      "modules": [
+        "es.array.flat-map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.forEach": {
+      "entry": "core-js/stable/array/for-each",
+      "modules": [
+        "es.array.for-each"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.from": {
+      "entry": "core-js/stable/array/from",
+      "modules": [
+        "es.array.from"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.fromAsync": {
+      "entry": "core-js/stable/array/from-async",
+      "modules": [
+        "es.array.from-async"
+      ],
+      "dependencies": [
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.Array.includes": {
+      "entry": "core-js/stable/array/includes",
+      "modules": [
+        "es.array.includes"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.indexOf": {
+      "entry": "core-js/stable/array/index-of",
+      "modules": [
+        "es.array.index-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.isArray": {
+      "entry": "core-js/stable/array/is-array",
+      "modules": [
+        "es.array.is-array"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.join": {
+      "entry": "core-js/stable/array/join",
+      "modules": [
+        "es.array.join"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.keys": {
+      "entry": "core-js/stable/array/keys",
+      "modules": [
+        "es.array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.lastIndexOf": {
+      "entry": "core-js/stable/array/last-index-of",
+      "modules": [
+        "es.array.last-index-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.map": {
+      "entry": "core-js/stable/array/map",
+      "modules": [
+        "es.array.map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.of": {
+      "entry": "core-js/stable/array/of",
+      "modules": [
+        "es.array.of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.push": {
+      "entry": "core-js/stable/array/push",
+      "modules": [
+        "es.array.push"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.reduce": {
+      "entry": "core-js/stable/array/reduce",
+      "modules": [
+        "es.array.reduce"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.reduceRight": {
+      "entry": "core-js/stable/array/reduce-right",
+      "modules": [
+        "es.array.reduce-right"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.reverse": {
+      "entry": "core-js/stable/array/reverse",
+      "modules": [
+        "es.array.reverse"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.slice": {
+      "entry": "core-js/stable/array/slice",
+      "modules": [
+        "es.array.slice"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.some": {
+      "entry": "core-js/stable/array/some",
+      "modules": [
+        "es.array.some"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.sort": {
+      "entry": "core-js/stable/array/sort",
+      "modules": [
+        "es.array.sort"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.splice": {
+      "entry": "core-js/stable/array/splice",
+      "modules": [
+        "es.array.splice"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.toReversed": {
+      "entry": "core-js/stable/array/to-reversed",
+      "modules": [
+        "es.array.to-reversed"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.toSorted": {
+      "entry": "core-js/stable/array/to-sorted",
+      "modules": [
+        "es.array.to-sorted"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.toSpliced": {
+      "entry": "core-js/stable/array/to-spliced",
+      "modules": [
+        "es.array.to-spliced"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.unshift": {
+      "entry": "core-js/stable/array/unshift",
+      "modules": [
+        "es.array.unshift"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.values": {
+      "entry": "core-js/stable/array/keys",
+      "modules": [
+        "es.array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Array.with": {
+      "entry": "core-js/stable/array/with",
+      "modules": [
+        "es.array.with"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.ArrayBuffer": {
+      "entry": "core-js/stable/array-buffer/detached",
+      "modules": [
+        "es.array-buffer.constructor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.ArrayBuffer.@@species": {
+      "entry": "core-js/stable/array-buffer/detached",
+      "modules": [
+        "es.array-buffer.constructor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.ArrayBuffer.detached": {
+      "entry": "core-js/stable/array-buffer/detached",
+      "modules": [
+        "es.array-buffer.detached"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.ArrayBuffer.isView": {
+      "entry": "core-js/stable/array-buffer/is-view",
+      "modules": [
+        "es.array-buffer.is-view"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.ArrayBuffer.slice": {
+      "entry": "core-js/stable/array-buffer/slice",
+      "modules": [
+        "es.array-buffer.slice"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.ArrayBuffer.transfer": {
+      "entry": "core-js/stable/array-buffer/transfer",
+      "modules": [
+        "es.array-buffer.transfer"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor",
+        "es.data-view"
+      ]
+    },
+    "javascript.builtins.ArrayBuffer.transferToFixedLength": {
+      "entry": "core-js/stable/array-buffer/transfer-to-fixed-length",
+      "modules": [
+        "es.array-buffer.transfer-to-fixed-length"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor",
+        "es.data-view"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack.@@asyncDispose": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack.adopt": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack.defer": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack.disposeAsync": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack.disposed": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack.move": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncDisposableStack.use": {
+      "entry": "core-js/stable/async-disposable-stack",
+      "modules": [
+        "es.async-disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.AsyncIterator.@@asyncDispose": {
+      "entry": "core-js/stable/async-iterator",
+      "modules": [
+        "es.async-iterator.async-dispose"
+      ],
+      "dependencies": [
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.DataView": {
+      "entry": "core-js/stable/array-buffer/transfer",
+      "modules": [
+        "es.data-view"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.DataView.getFloat16": {
+      "entry": "core-js/stable/data-view/get-float16",
+      "modules": [
+        "es.data-view.get-float16"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.DataView.setFloat16": {
+      "entry": "core-js/stable/data-view/set-float16",
+      "modules": [
+        "es.data-view.set-float16"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.@@toPrimitive": {
+      "entry": "core-js/stable/date/to-primitive",
+      "modules": [
+        "es.date.to-primitive"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.getYear": {
+      "entry": "core-js/stable/date/get-year",
+      "modules": [
+        "es.date.get-year"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.now": {
+      "entry": "core-js/stable/date/now",
+      "modules": [
+        "es.date.now"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.setYear": {
+      "entry": "core-js/stable/date/set-year",
+      "modules": [
+        "es.date.set-year"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.toGMTString": {
+      "entry": "core-js/stable/date/to-gmt-string",
+      "modules": [
+        "es.date.to-gmt-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.toISOString": {
+      "entry": "core-js/stable/date/to-iso-string",
+      "modules": [
+        "es.date.to-iso-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.toJSON": {
+      "entry": "core-js/stable/date/to-json",
+      "modules": [
+        "es.date.to-json"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Date.toString": {
+      "entry": "core-js/stable/date/to-string",
+      "modules": [
+        "es.date.to-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.DisposableStack": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.DisposableStack.@@dispose": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.DisposableStack.adopt": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.DisposableStack.defer": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.DisposableStack.dispose": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.DisposableStack.disposed": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.DisposableStack.move": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.DisposableStack.use": {
+      "entry": "core-js/stable/disposable-stack",
+      "modules": [
+        "es.disposable-stack.constructor"
+      ],
+      "dependencies": [
+        "es.suppressed-error.constructor"
+      ]
+    },
+    "javascript.builtins.Error.Error.options_cause_parameter": {
+      "entry": "core-js/stable/error/constructor",
+      "modules": [
+        "es.error.cause"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Error.cause": {
+      "entry": "core-js/stable/error/constructor",
+      "modules": [
+        "es.error.cause"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Error.isError": {
+      "entry": "core-js/stable/error/is-error",
+      "modules": [
+        "es.error.is-error"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Error.toString": {
+      "entry": "core-js/stable/error/to-string",
+      "modules": [
+        "es.error.to-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Float32Array": {
+      "entry": "core-js/stable/typed-array/float32-array",
+      "modules": [
+        "es.typed-array.float32-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Float64Array": {
+      "entry": "core-js/stable/typed-array/float64-array",
+      "modules": [
+        "es.typed-array.float64-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Function.@@hasInstance": {
+      "entry": "core-js/stable/function/has-instance",
+      "modules": [
+        "es.function.has-instance"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Function.bind": {
+      "entry": "core-js/stable/function/bind",
+      "modules": [
+        "es.function.bind"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Function.name": {
+      "entry": "core-js/stable/function/name",
+      "modules": [
+        "es.function.name"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Int16Array": {
+      "entry": "core-js/stable/typed-array/int16-array",
+      "modules": [
+        "es.typed-array.int16-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Int32Array": {
+      "entry": "core-js/stable/typed-array/int32-array",
+      "modules": [
+        "es.typed-array.int32-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Int8Array": {
+      "entry": "core-js/stable/typed-array/int8-array",
+      "modules": [
+        "es.typed-array.int8-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator": {
+      "entry": "core-js/stable/iterator/map",
+      "modules": [
+        "es.iterator.constructor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Iterator.@@dispose": {
+      "entry": "core-js/stable/iterator/dispose",
+      "modules": [
+        "es.iterator.dispose"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Iterator.chunks": {
+      "entry": "core-js/stable/iterator/chunks",
+      "modules": [
+        "es.iterator.chunks"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.concat": {
+      "entry": "core-js/stable/iterator/concat",
+      "modules": [
+        "es.iterator.concat"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.drop": {
+      "entry": "core-js/stable/iterator/drop",
+      "modules": [
+        "es.iterator.drop"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.every": {
+      "entry": "core-js/stable/iterator/every",
+      "modules": [
+        "es.iterator.every"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.filter": {
+      "entry": "core-js/stable/iterator/filter",
+      "modules": [
+        "es.iterator.filter"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.find": {
+      "entry": "core-js/stable/iterator/find",
+      "modules": [
+        "es.iterator.find"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.flatMap": {
+      "entry": "core-js/stable/iterator/flat-map",
+      "modules": [
+        "es.iterator.flat-map"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.forEach": {
+      "entry": "core-js/stable/iterator/for-each",
+      "modules": [
+        "es.iterator.for-each"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.from": {
+      "entry": "core-js/stable/iterator/from",
+      "modules": [
+        "es.iterator.from"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.includes": {
+      "entry": "core-js/stable/iterator/includes",
+      "modules": [
+        "es.iterator.includes"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.join": {
+      "entry": "core-js/stable/iterator/join",
+      "modules": [
+        "es.iterator.join"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.map": {
+      "entry": "core-js/stable/iterator/map",
+      "modules": [
+        "es.iterator.map"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.reduce": {
+      "entry": "core-js/stable/iterator/reduce",
+      "modules": [
+        "es.iterator.reduce"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.some": {
+      "entry": "core-js/stable/iterator/some",
+      "modules": [
+        "es.iterator.some"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.take": {
+      "entry": "core-js/stable/iterator/take",
+      "modules": [
+        "es.iterator.take"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.toArray": {
+      "entry": "core-js/stable/iterator/to-array",
+      "modules": [
+        "es.iterator.to-array"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.windows": {
+      "entry": "core-js/stable/iterator/windows",
+      "modules": [
+        "es.iterator.windows"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.zip": {
+      "entry": "core-js/stable/iterator/zip",
+      "modules": [
+        "es.iterator.zip"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.Iterator.zipKeyed": {
+      "entry": "core-js/stable/iterator/zip-keyed",
+      "modules": [
+        "es.iterator.zip-keyed"
+      ],
+      "dependencies": [
+        "es.iterator.constructor"
+      ]
+    },
+    "javascript.builtins.JSON.isRawJSON": {
+      "entry": "core-js/stable/json/is-raw-json",
+      "modules": [
+        "es.json.is-raw-json"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.JSON.parse": {
+      "entry": "core-js/stable/json/parse",
+      "modules": [
+        "es.json.parse"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.JSON.rawJSON": {
+      "entry": "core-js/stable/json/raw-json",
+      "modules": [
+        "es.json.raw-json"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.JSON.stringify": {
+      "entry": "core-js/stable/json/stringify",
+      "modules": [
+        "es.json.stringify"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Map": {
+      "entry": "core-js/stable/map/get-or-insert",
+      "modules": [
+        "es.map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Map.getOrInsert": {
+      "entry": "core-js/stable/map/get-or-insert",
+      "modules": [
+        "es.map.get-or-insert"
+      ],
+      "dependencies": [
+        "es.map"
+      ]
+    },
+    "javascript.builtins.Map.getOrInsertComputed": {
+      "entry": "core-js/stable/map/get-or-insert-computed",
+      "modules": [
+        "es.map.get-or-insert-computed"
+      ],
+      "dependencies": [
+        "es.map"
+      ]
+    },
+    "javascript.builtins.Map.groupBy": {
+      "entry": "core-js/stable/map/group-by",
+      "modules": [
+        "es.map.group-by"
+      ],
+      "dependencies": [
+        "es.map"
+      ]
+    },
+    "javascript.builtins.Math.acosh": {
+      "entry": "core-js/stable/math/acosh",
+      "modules": [
+        "es.math.acosh"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.asinh": {
+      "entry": "core-js/stable/math/asinh",
+      "modules": [
+        "es.math.asinh"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.atanh": {
+      "entry": "core-js/stable/math/atanh",
+      "modules": [
+        "es.math.atanh"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.cbrt": {
+      "entry": "core-js/stable/math/cbrt",
+      "modules": [
+        "es.math.cbrt"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.clz32": {
+      "entry": "core-js/stable/math/clz32",
+      "modules": [
+        "es.math.clz32"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.cosh": {
+      "entry": "core-js/stable/math/cosh",
+      "modules": [
+        "es.math.cosh"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.expm1": {
+      "entry": "core-js/stable/math/expm1",
+      "modules": [
+        "es.math.expm1"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.f16round": {
+      "entry": "core-js/stable/math/f16round",
+      "modules": [
+        "es.math.f16round"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.fround": {
+      "entry": "core-js/stable/math/fround",
+      "modules": [
+        "es.math.fround"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.hypot": {
+      "entry": "core-js/stable/math/hypot",
+      "modules": [
+        "es.math.hypot"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.imul": {
+      "entry": "core-js/stable/math/imul",
+      "modules": [
+        "es.math.imul"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.log10": {
+      "entry": "core-js/stable/math/log10",
+      "modules": [
+        "es.math.log10"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.log1p": {
+      "entry": "core-js/stable/math/log1p",
+      "modules": [
+        "es.math.log1p"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.log2": {
+      "entry": "core-js/stable/math/log2",
+      "modules": [
+        "es.math.log2"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.sign": {
+      "entry": "core-js/stable/math/sign",
+      "modules": [
+        "es.math.sign"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.sinh": {
+      "entry": "core-js/stable/math/sinh",
+      "modules": [
+        "es.math.sinh"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.sumPrecise": {
+      "entry": "core-js/stable/math/sum-precise",
+      "modules": [
+        "es.math.sum-precise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.tanh": {
+      "entry": "core-js/stable/math/tanh",
+      "modules": [
+        "es.math.tanh"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Math.trunc": {
+      "entry": "core-js/stable/math/trunc",
+      "modules": [
+        "es.math.trunc"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number": {
+      "entry": "core-js/stable/number/constructor",
+      "modules": [
+        "es.number.constructor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.EPSILON": {
+      "entry": "core-js/stable/number/epsilon",
+      "modules": [
+        "es.number.epsilon"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.MAX_SAFE_INTEGER": {
+      "entry": "core-js/stable/number/max-safe-integer",
+      "modules": [
+        "es.number.max-safe-integer"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.MIN_SAFE_INTEGER": {
+      "entry": "core-js/stable/number/min-safe-integer",
+      "modules": [
+        "es.number.min-safe-integer"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.isFinite": {
+      "entry": "core-js/stable/number/is-finite",
+      "modules": [
+        "es.number.is-finite"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.isInteger": {
+      "entry": "core-js/stable/number/is-integer",
+      "modules": [
+        "es.number.is-integer"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.isNaN": {
+      "entry": "core-js/stable/number/is-nan",
+      "modules": [
+        "es.number.is-nan"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.isSafeInteger": {
+      "entry": "core-js/stable/number/is-safe-integer",
+      "modules": [
+        "es.number.is-safe-integer"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.parseFloat": {
+      "entry": "core-js/stable/number/parse-float",
+      "modules": [
+        "es.number.parse-float"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.parseInt": {
+      "entry": "core-js/stable/number/parse-int",
+      "modules": [
+        "es.number.parse-int"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.toExponential": {
+      "entry": "core-js/stable/number/to-exponential",
+      "modules": [
+        "es.number.to-exponential"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.toFixed": {
+      "entry": "core-js/stable/number/to-fixed",
+      "modules": [
+        "es.number.to-fixed"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Number.toPrecision": {
+      "entry": "core-js/stable/number/to-precision",
+      "modules": [
+        "es.number.to-precision"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.assign": {
+      "entry": "core-js/stable/object/assign",
+      "modules": [
+        "es.object.assign"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.create": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.object.create"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.defineGetter": {
+      "entry": "core-js/stable/object/define-getter",
+      "modules": [
+        "es.object.define-getter"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.defineProperties": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.object.define-properties"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.defineProperty": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.object.define-property"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.defineSetter": {
+      "entry": "core-js/stable/object/define-setter",
+      "modules": [
+        "es.object.define-setter"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.entries": {
+      "entry": "core-js/stable/object/entries",
+      "modules": [
+        "es.object.entries"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.freeze": {
+      "entry": "core-js/stable/object/freeze",
+      "modules": [
+        "es.object.freeze"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.fromEntries": {
+      "entry": "core-js/stable/object/from-entries",
+      "modules": [
+        "es.object.from-entries"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.getOwnPropertyDescriptor": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.object.get-own-property-descriptor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.getOwnPropertyDescriptors": {
+      "entry": "core-js/stable/object/get-own-property-descriptors",
+      "modules": [
+        "es.object.get-own-property-descriptors"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.getOwnPropertyNames": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.object.get-own-property-names"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.getOwnPropertySymbols": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.getPrototypeOf": {
+      "entry": "core-js/stable/object/get-prototype-of",
+      "modules": [
+        "es.object.get-prototype-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.groupBy": {
+      "entry": "core-js/stable/object/group-by",
+      "modules": [
+        "es.object.group-by"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.hasOwn": {
+      "entry": "core-js/stable/object/has-own",
+      "modules": [
+        "es.object.has-own"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.is": {
+      "entry": "core-js/stable/object/is",
+      "modules": [
+        "es.object.is"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.isExtensible": {
+      "entry": "core-js/stable/object/is-extensible",
+      "modules": [
+        "es.object.is-extensible"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.isFrozen": {
+      "entry": "core-js/stable/object/is-frozen",
+      "modules": [
+        "es.object.is-frozen"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.isSealed": {
+      "entry": "core-js/stable/object/is-sealed",
+      "modules": [
+        "es.object.is-sealed"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.keys": {
+      "entry": "core-js/stable/object/keys",
+      "modules": [
+        "es.object.keys"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.lookupGetter": {
+      "entry": "core-js/stable/object/lookup-getter",
+      "modules": [
+        "es.object.lookup-getter"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.lookupSetter": {
+      "entry": "core-js/stable/object/lookup-setter",
+      "modules": [
+        "es.object.lookup-setter"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.preventExtensions": {
+      "entry": "core-js/stable/object/prevent-extensions",
+      "modules": [
+        "es.object.prevent-extensions"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.propertyIsEnumerable": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.proto": {
+      "entry": "core-js/stable/object/proto",
+      "modules": [
+        "es.object.proto"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.seal": {
+      "entry": "core-js/stable/object/seal",
+      "modules": [
+        "es.object.seal"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.setPrototypeOf": {
+      "entry": "core-js/stable/object/set-prototype-of",
+      "modules": [
+        "es.object.set-prototype-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.toString": {
+      "entry": "core-js/stable/array/keys",
+      "modules": [
+        "es.object.to-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Object.values": {
+      "entry": "core-js/stable/object/values",
+      "modules": [
+        "es.object.values"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.@@species": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.all": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.allSettled": {
+      "entry": "core-js/stable/promise/all-settled",
+      "modules": [
+        "es.promise.all-settled"
+      ],
+      "dependencies": [
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.Promise.any": {
+      "entry": "core-js/stable/promise/any",
+      "modules": [
+        "es.promise.any"
+      ],
+      "dependencies": [
+        "es.aggregate-error",
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.Promise.catch": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.finally": {
+      "entry": "core-js/stable/promise/finally",
+      "modules": [
+        "es.promise.finally"
+      ],
+      "dependencies": [
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.Promise.race": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.reject": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.resolve": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.then": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Promise.try": {
+      "entry": "core-js/stable/promise/try",
+      "modules": [
+        "es.promise.try"
+      ],
+      "dependencies": [
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.Promise.withResolvers": {
+      "entry": "core-js/stable/promise/with-resolvers",
+      "modules": [
+        "es.promise.with-resolvers"
+      ],
+      "dependencies": [
+        "es.promise"
+      ]
+    },
+    "javascript.builtins.Reflect": {
+      "entry": "core-js/stable/reflect/to-string-tag",
+      "modules": [
+        "es.reflect.to-string-tag"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.apply": {
+      "entry": "core-js/stable/reflect/apply",
+      "modules": [
+        "es.reflect.apply"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.construct": {
+      "entry": "core-js/stable/reflect/construct",
+      "modules": [
+        "es.reflect.construct"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.defineProperty": {
+      "entry": "core-js/stable/reflect/define-property",
+      "modules": [
+        "es.reflect.define-property"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.deleteProperty": {
+      "entry": "core-js/stable/reflect/delete-property",
+      "modules": [
+        "es.reflect.delete-property"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.get": {
+      "entry": "core-js/stable/reflect/get",
+      "modules": [
+        "es.reflect.get"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.getOwnPropertyDescriptor": {
+      "entry": "core-js/stable/reflect/get-own-property-descriptor",
+      "modules": [
+        "es.reflect.get-own-property-descriptor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.getPrototypeOf": {
+      "entry": "core-js/stable/reflect/get-prototype-of",
+      "modules": [
+        "es.reflect.get-prototype-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.has": {
+      "entry": "core-js/stable/reflect/has",
+      "modules": [
+        "es.reflect.has"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.isExtensible": {
+      "entry": "core-js/stable/reflect/is-extensible",
+      "modules": [
+        "es.reflect.is-extensible"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.ownKeys": {
+      "entry": "core-js/stable/reflect/own-keys",
+      "modules": [
+        "es.reflect.own-keys"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.preventExtensions": {
+      "entry": "core-js/stable/reflect/prevent-extensions",
+      "modules": [
+        "es.reflect.prevent-extensions"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.set": {
+      "entry": "core-js/stable/reflect/set",
+      "modules": [
+        "es.reflect.set"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Reflect.setPrototypeOf": {
+      "entry": "core-js/stable/reflect/set-prototype-of",
+      "modules": [
+        "es.reflect.set-prototype-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp": {
+      "entry": "core-js/stable/regexp/sticky",
+      "modules": [
+        "es.regexp.constructor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.@@match": {
+      "entry": "core-js/stable/regexp/match",
+      "modules": [
+        "es.string.match"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.@@matchAll": {
+      "entry": "core-js/stable/string/match-all",
+      "modules": [
+        "es.string.match-all"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.@@replace": {
+      "entry": "core-js/stable/regexp/replace",
+      "modules": [
+        "es.string.replace"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.@@search": {
+      "entry": "core-js/stable/regexp/search",
+      "modules": [
+        "es.string.search"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.@@species": {
+      "entry": "core-js/stable/regexp/sticky",
+      "modules": [
+        "es.regexp.constructor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.@@split": {
+      "entry": "core-js/stable/regexp/split",
+      "modules": [
+        "es.string.split"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.dotAll": {
+      "entry": "core-js/stable/regexp/dot-all",
+      "modules": [
+        "es.regexp.dot-all"
+      ],
+      "dependencies": [
+        "es.regexp.constructor"
+      ]
+    },
+    "javascript.builtins.RegExp.escape": {
+      "entry": "core-js/stable/regexp/escape",
+      "modules": [
+        "es.regexp.escape"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.exec": {
+      "entry": "core-js/stable/regexp/test",
+      "modules": [
+        "es.regexp.exec"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.flags": {
+      "entry": "core-js/stable/regexp/flags",
+      "modules": [
+        "es.regexp.flags"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.sticky": {
+      "entry": "core-js/stable/regexp/sticky",
+      "modules": [
+        "es.regexp.sticky"
+      ],
+      "dependencies": [
+        "es.regexp.constructor"
+      ]
+    },
+    "javascript.builtins.RegExp.test": {
+      "entry": "core-js/stable/regexp/test",
+      "modules": [
+        "es.regexp.test"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.RegExp.toString": {
+      "entry": "core-js/stable/regexp/to-string",
+      "modules": [
+        "es.regexp.to-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Set": {
+      "entry": "core-js/stable/set/union",
+      "modules": [
+        "es.set"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Set.difference": {
+      "entry": "core-js/stable/set/difference",
+      "modules": [
+        "es.set.difference.v2"
+      ],
+      "dependencies": [
+        "es.set"
+      ]
+    },
+    "javascript.builtins.Set.intersection": {
+      "entry": "core-js/stable/set/intersection",
+      "modules": [
+        "es.set.intersection.v2"
+      ],
+      "dependencies": [
+        "es.set"
+      ]
+    },
+    "javascript.builtins.Set.isDisjointFrom": {
+      "entry": "core-js/stable/set/is-disjoint-from",
+      "modules": [
+        "es.set.is-disjoint-from.v2"
+      ],
+      "dependencies": [
+        "es.set"
+      ]
+    },
+    "javascript.builtins.Set.isSubsetOf": {
+      "entry": "core-js/stable/set/is-subset-of",
+      "modules": [
+        "es.set.is-subset-of.v2"
+      ],
+      "dependencies": [
+        "es.set"
+      ]
+    },
+    "javascript.builtins.Set.isSupersetOf": {
+      "entry": "core-js/stable/set/is-superset-of",
+      "modules": [
+        "es.set.is-superset-of.v2"
+      ],
+      "dependencies": [
+        "es.set"
+      ]
+    },
+    "javascript.builtins.Set.symmetricDifference": {
+      "entry": "core-js/stable/set/symmetric-difference",
+      "modules": [
+        "es.set.symmetric-difference.v2"
+      ],
+      "dependencies": [
+        "es.set"
+      ]
+    },
+    "javascript.builtins.Set.union": {
+      "entry": "core-js/stable/set/union",
+      "modules": [
+        "es.set.union.v2"
+      ],
+      "dependencies": [
+        "es.set"
+      ]
+    },
+    "javascript.builtins.String.@@iterator": {
+      "entry": "core-js/stable/array/from",
+      "modules": [
+        "es.string.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.anchor": {
+      "entry": "core-js/stable/string/anchor",
+      "modules": [
+        "es.string.anchor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.at": {
+      "entry": "core-js/stable/string/at",
+      "modules": [
+        "es.string.at-alternative"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.big": {
+      "entry": "core-js/stable/string/big",
+      "modules": [
+        "es.string.big"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.blink": {
+      "entry": "core-js/stable/string/blink",
+      "modules": [
+        "es.string.blink"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.bold": {
+      "entry": "core-js/stable/string/bold",
+      "modules": [
+        "es.string.bold"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.codePointAt": {
+      "entry": "core-js/stable/string/code-point-at",
+      "modules": [
+        "es.string.code-point-at"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.endsWith": {
+      "entry": "core-js/stable/string/ends-with",
+      "modules": [
+        "es.string.ends-with"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.fixed": {
+      "entry": "core-js/stable/string/fixed",
+      "modules": [
+        "es.string.fixed"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.fontcolor": {
+      "entry": "core-js/stable/string/fontcolor",
+      "modules": [
+        "es.string.fontcolor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.fontsize": {
+      "entry": "core-js/stable/string/fontsize",
+      "modules": [
+        "es.string.fontsize"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.fromCodePoint": {
+      "entry": "core-js/stable/string/from-code-point",
+      "modules": [
+        "es.string.from-code-point"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.includes": {
+      "entry": "core-js/stable/string/includes",
+      "modules": [
+        "es.string.includes"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.isWellFormed": {
+      "entry": "core-js/stable/string/is-well-formed",
+      "modules": [
+        "es.string.is-well-formed"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.italics": {
+      "entry": "core-js/stable/string/italics",
+      "modules": [
+        "es.string.italics"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.link": {
+      "entry": "core-js/stable/string/link",
+      "modules": [
+        "es.string.link"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.match": {
+      "entry": "core-js/stable/regexp/match",
+      "modules": [
+        "es.string.match"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.matchAll": {
+      "entry": "core-js/stable/string/match-all",
+      "modules": [
+        "es.string.match-all"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.padEnd": {
+      "entry": "core-js/stable/string/pad-end",
+      "modules": [
+        "es.string.pad-end"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.padStart": {
+      "entry": "core-js/stable/string/pad-start",
+      "modules": [
+        "es.string.pad-start"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.raw": {
+      "entry": "core-js/stable/string/raw",
+      "modules": [
+        "es.string.raw"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.repeat": {
+      "entry": "core-js/stable/string/repeat",
+      "modules": [
+        "es.string.repeat"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.replace": {
+      "entry": "core-js/stable/regexp/replace",
+      "modules": [
+        "es.string.replace"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.replaceAll": {
+      "entry": "core-js/stable/string/replace-all",
+      "modules": [
+        "es.string.replace-all"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.search": {
+      "entry": "core-js/stable/regexp/search",
+      "modules": [
+        "es.string.search"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.small": {
+      "entry": "core-js/stable/string/small",
+      "modules": [
+        "es.string.small"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.split": {
+      "entry": "core-js/stable/regexp/split",
+      "modules": [
+        "es.string.split"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.startsWith": {
+      "entry": "core-js/stable/string/starts-with",
+      "modules": [
+        "es.string.starts-with"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.strike": {
+      "entry": "core-js/stable/string/strike",
+      "modules": [
+        "es.string.strike"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.sub": {
+      "entry": "core-js/stable/string/sub",
+      "modules": [
+        "es.string.sub"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.substr": {
+      "entry": "core-js/stable/string/substr",
+      "modules": [
+        "es.string.substr"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.sup": {
+      "entry": "core-js/stable/string/sup",
+      "modules": [
+        "es.string.sup"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.toWellFormed": {
+      "entry": "core-js/stable/string/to-well-formed",
+      "modules": [
+        "es.string.to-well-formed"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.trim": {
+      "entry": "core-js/stable/string/trim",
+      "modules": [
+        "es.string.trim"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.trimEnd": {
+      "entry": "core-js/stable/string/trim-end",
+      "modules": [
+        "es.string.trim-end"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.trimLeft": {
+      "entry": "core-js/stable/string/trim-left",
+      "modules": [
+        "es.string.trim-start"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.trimRight": {
+      "entry": "core-js/stable/string/trim-end",
+      "modules": [
+        "es.string.trim-end"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.String.trimStart": {
+      "entry": "core-js/stable/string/trim-left",
+      "modules": [
+        "es.string.trim-start"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.SuppressedError": {
+      "entry": "core-js/stable/suppressed-error",
+      "modules": [
+        "es.suppressed-error.constructor"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.symbol.description"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.@@toPrimitive": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.symbol.to-primitive"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.asyncDispose": {
+      "entry": "core-js/stable/symbol/async-dispose",
+      "modules": [
+        "es.symbol.async-dispose"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.asyncIterator": {
+      "entry": "core-js/stable/symbol/async-iterator",
+      "modules": [
+        "es.symbol.async-iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.description": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol",
+        "es.symbol.description"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.dispose": {
+      "entry": "core-js/stable/symbol/dispose",
+      "modules": [
+        "es.symbol.dispose"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.for": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.hasInstance": {
+      "entry": "core-js/stable/symbol/has-instance",
+      "modules": [
+        "es.symbol.has-instance"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.isConcatSpreadable": {
+      "entry": "core-js/stable/symbol/is-concat-spreadable",
+      "modules": [
+        "es.symbol.is-concat-spreadable"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.iterator": {
+      "entry": "core-js/stable/symbol/iterator",
+      "modules": [
+        "es.symbol.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.keyFor": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.match": {
+      "entry": "core-js/stable/symbol/match",
+      "modules": [
+        "es.symbol.match"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.matchAll": {
+      "entry": "core-js/stable/symbol/match-all",
+      "modules": [
+        "es.symbol.match-all"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.replace": {
+      "entry": "core-js/stable/symbol/replace",
+      "modules": [
+        "es.symbol.replace"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.search": {
+      "entry": "core-js/stable/symbol/search",
+      "modules": [
+        "es.symbol.search"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.species": {
+      "entry": "core-js/stable/symbol/species",
+      "modules": [
+        "es.symbol.species"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.split": {
+      "entry": "core-js/stable/symbol/split",
+      "modules": [
+        "es.symbol.split"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.toPrimitive": {
+      "entry": "core-js/stable/symbol/to-primitive",
+      "modules": [
+        "es.symbol.to-primitive"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.toString": {
+      "entry": "core-js/stable/symbol/for",
+      "modules": [
+        "es.symbol"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.toStringTag": {
+      "entry": "core-js/stable/symbol/to-string-tag",
+      "modules": [
+        "es.symbol.to-string-tag"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Symbol.unscopables": {
+      "entry": "core-js/stable/symbol/unscopables",
+      "modules": [
+        "es.symbol.unscopables"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.@@iterator": {
+      "entry": "core-js/stable/typed-array/keys",
+      "modules": [
+        "es.typed-array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.at": {
+      "entry": "core-js/stable/typed-array/at",
+      "modules": [
+        "es.typed-array.at"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.copyWithin": {
+      "entry": "core-js/stable/typed-array/copy-within",
+      "modules": [
+        "es.typed-array.copy-within"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.entries": {
+      "entry": "core-js/stable/typed-array/keys",
+      "modules": [
+        "es.typed-array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.every": {
+      "entry": "core-js/stable/typed-array/every",
+      "modules": [
+        "es.typed-array.every"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.fill": {
+      "entry": "core-js/stable/typed-array/fill",
+      "modules": [
+        "es.typed-array.fill"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.filter": {
+      "entry": "core-js/stable/typed-array/filter",
+      "modules": [
+        "es.typed-array.filter"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.find": {
+      "entry": "core-js/stable/typed-array/find",
+      "modules": [
+        "es.typed-array.find"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.findIndex": {
+      "entry": "core-js/stable/typed-array/find-index",
+      "modules": [
+        "es.typed-array.find-index"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.findLast": {
+      "entry": "core-js/stable/typed-array/find-last",
+      "modules": [
+        "es.typed-array.find-last"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.findLastIndex": {
+      "entry": "core-js/stable/typed-array/find-last-index",
+      "modules": [
+        "es.typed-array.find-last-index"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.forEach": {
+      "entry": "core-js/stable/typed-array/for-each",
+      "modules": [
+        "es.typed-array.for-each"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.from": {
+      "entry": "core-js/stable/typed-array/from",
+      "modules": [
+        "es.typed-array.from"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.includes": {
+      "entry": "core-js/stable/typed-array/includes",
+      "modules": [
+        "es.typed-array.includes"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.indexOf": {
+      "entry": "core-js/stable/typed-array/index-of",
+      "modules": [
+        "es.typed-array.index-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.join": {
+      "entry": "core-js/stable/typed-array/join",
+      "modules": [
+        "es.typed-array.join"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.keys": {
+      "entry": "core-js/stable/typed-array/keys",
+      "modules": [
+        "es.typed-array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.lastIndexOf": {
+      "entry": "core-js/stable/typed-array/last-index-of",
+      "modules": [
+        "es.typed-array.last-index-of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.map": {
+      "entry": "core-js/stable/typed-array/map",
+      "modules": [
+        "es.typed-array.map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.of": {
+      "entry": "core-js/stable/typed-array/of",
+      "modules": [
+        "es.typed-array.of"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.reduce": {
+      "entry": "core-js/stable/typed-array/reduce",
+      "modules": [
+        "es.typed-array.reduce"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.reduceRight": {
+      "entry": "core-js/stable/typed-array/reduce-right",
+      "modules": [
+        "es.typed-array.reduce-right"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.reverse": {
+      "entry": "core-js/stable/typed-array/reverse",
+      "modules": [
+        "es.typed-array.reverse"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.set": {
+      "entry": "core-js/stable/typed-array/set",
+      "modules": [
+        "es.typed-array.set"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.slice": {
+      "entry": "core-js/stable/typed-array/slice",
+      "modules": [
+        "es.typed-array.slice"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.some": {
+      "entry": "core-js/stable/typed-array/some",
+      "modules": [
+        "es.typed-array.some"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.sort": {
+      "entry": "core-js/stable/typed-array/sort",
+      "modules": [
+        "es.typed-array.sort"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.subarray": {
+      "entry": "core-js/stable/typed-array/subarray",
+      "modules": [
+        "es.typed-array.subarray"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.toLocaleString": {
+      "entry": "core-js/stable/typed-array/to-locale-string",
+      "modules": [
+        "es.typed-array.to-locale-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.toReversed": {
+      "entry": "core-js/stable/typed-array/to-reversed",
+      "modules": [
+        "es.typed-array.to-reversed"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.toSorted": {
+      "entry": "core-js/stable/typed-array/to-sorted",
+      "modules": [
+        "es.typed-array.to-sorted"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.toString": {
+      "entry": "core-js/stable/typed-array/to-string",
+      "modules": [
+        "es.typed-array.to-string"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.values": {
+      "entry": "core-js/stable/typed-array/keys",
+      "modules": [
+        "es.typed-array.iterator"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.TypedArray.with": {
+      "entry": "core-js/stable/typed-array/with",
+      "modules": [
+        "es.typed-array.with"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Uint16Array": {
+      "entry": "core-js/stable/typed-array/uint16-array",
+      "modules": [
+        "es.typed-array.uint16-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Uint32Array": {
+      "entry": "core-js/stable/typed-array/uint32-array",
+      "modules": [
+        "es.typed-array.uint32-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Uint8Array": {
+      "entry": "core-js/stable/typed-array/uint8-array",
+      "modules": [
+        "es.typed-array.uint8-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.Uint8Array.fromBase64": {
+      "entry": "core-js/stable/typed-array/from-base64",
+      "modules": [
+        "es.uint8-array.from-base64"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Uint8Array.fromHex": {
+      "entry": "core-js/stable/typed-array/from-hex",
+      "modules": [
+        "es.uint8-array.from-hex"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Uint8Array.setFromBase64": {
+      "entry": "core-js/stable/typed-array/set-from-base64",
+      "modules": [
+        "es.uint8-array.set-from-base64"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Uint8Array.setFromHex": {
+      "entry": "core-js/stable/typed-array/set-from-hex",
+      "modules": [
+        "es.uint8-array.set-from-hex"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Uint8Array.toBase64": {
+      "entry": "core-js/stable/typed-array/to-base64",
+      "modules": [
+        "es.uint8-array.to-base64"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Uint8Array.toHex": {
+      "entry": "core-js/stable/typed-array/to-hex",
+      "modules": [
+        "es.uint8-array.to-hex"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.Uint8ClampedArray": {
+      "entry": "core-js/stable/typed-array/uint8-clamped-array",
+      "modules": [
+        "es.typed-array.uint8-clamped-array"
+      ],
+      "dependencies": [
+        "es.array-buffer.constructor"
+      ]
+    },
+    "javascript.builtins.WeakMap": {
+      "entry": "core-js/stable/weak-map/get-or-insert",
+      "modules": [
+        "es.weak-map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.WeakMap.delete": {
+      "entry": "core-js/stable/weak-map/get-or-insert",
+      "modules": [
+        "es.weak-map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.WeakMap.get": {
+      "entry": "core-js/stable/weak-map/get-or-insert",
+      "modules": [
+        "es.weak-map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.WeakMap.getOrInsert": {
+      "entry": "core-js/stable/weak-map/get-or-insert",
+      "modules": [
+        "es.weak-map.get-or-insert"
+      ],
+      "dependencies": [
+        "es.weak-map"
+      ]
+    },
+    "javascript.builtins.WeakMap.getOrInsertComputed": {
+      "entry": "core-js/stable/weak-map/get-or-insert-computed",
+      "modules": [
+        "es.weak-map.get-or-insert-computed"
+      ],
+      "dependencies": [
+        "es.weak-map"
+      ]
+    },
+    "javascript.builtins.WeakMap.has": {
+      "entry": "core-js/stable/weak-map/get-or-insert",
+      "modules": [
+        "es.weak-map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.WeakMap.set": {
+      "entry": "core-js/stable/weak-map/get-or-insert",
+      "modules": [
+        "es.weak-map"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.WeakSet": {
+      "entry": "core-js/stable/weak-set",
+      "modules": [
+        "es.weak-set"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.escape": {
+      "entry": "core-js/stable/escape",
+      "modules": [
+        "es.escape"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.globalThis": {
+      "entry": "core-js/stable/global-this",
+      "modules": [
+        "es.global-this"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.parseFloat": {
+      "entry": "core-js/stable/parse-float",
+      "modules": [
+        "es.parse-float"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.parseInt": {
+      "entry": "core-js/stable/parse-int",
+      "modules": [
+        "es.parse-int"
+      ],
+      "dependencies": []
+    },
+    "javascript.builtins.unescape": {
+      "entry": "core-js/stable/unescape",
+      "modules": [
+        "es.unescape"
+      ],
+      "dependencies": []
+    }
+  }
+}

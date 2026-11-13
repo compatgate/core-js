@@ -37,13 +37,15 @@
     "access": "public"
   },
   "scripts": {
+    "generate": "node generator/generate.ts",
+    "generate:check": "node generator/generate.ts --check",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "lint": "oxlint --deny-warnings",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "test": "node --test \"test/**/*.test.ts\"",
-    "check": "pnpm run fmt:check && pnpm run lint && pnpm run test && pnpm run typecheck",
+    "check": "pnpm run generate:check && pnpm run fmt:check && pnpm run lint && pnpm run test && pnpm run typecheck",
     "prepublishOnly": "echo Publish through release.yml. && exit 1"
   },
   "dependencies": {

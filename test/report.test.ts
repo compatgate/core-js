@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compareVersions, versionReport } from '../generator/report.ts';
+import type { CoreJs, Table } from '../generator/types.ts';
+
+function setup(coreJsTargets: Record<string, string>, support: Record<string, unknown>): [Table, CoreJs, object] {
+  const table: Table = {
+    coreJs: '0.0.0',
+    bcd: '1.0.0',
+    features: {
+      'javascript.builtins.Math.x': { entry: 'core-js/stable/math/x', modules: ['es.x'], dependencies: [] },
+    },
+  };
+  const coreJs: CoreJs = {
+    root: '',
+    version: '0.0.0',
+    modules: ['es.x'],
+    data: { 'es.x': coreJsTargets },
+    entries: {},
+  };
+  const bcd = { javascript: { builtins: { Math: { x: { __compat: { support } } } } } };
+  return [table, coreJs, bcd];
+}
+
+test('the version report lists a discrepancy and does not throw', () => {
+  const [table, coreJs, bcd] = setup({ safari: '7.1' }, { safari: { version_added: '8' } });
+  assert.deepEqual(versionReport(table, coreJs, bcd), [
+    { feature: 'javascript.builtins.Math.x', module: 'es.x', browser: 'safari', coreJs: '7.1', bcd: '8' },
+  ]);
+});
+
+test('the version report compares versions as numbers', () => {
+  const [table, coreJs, bcd] = setup(
+    { chrome: '9', firefox: '10' },
+    {
+      chrome: { version_added: '10' },
+      firefox: { version_added: '9' },
+    },
+  );
+  assert.deepEqual(versionReport(table, coreJs, bcd), [
+    { feature: 'javascript.builtins.Math.x', module: 'es.x', browser: 'chrome', coreJs: '9', bcd: '10' },
+  ]);
+});
+
+test('the version report maps browser names and reads ≤ as the version', () => {
+  const [table, coreJs, bcd] = setup(
+    { ios: '14', samsung: '10', android: '70', 'chrome-android': '70' },
+    {
+      safari_ios: { version_added: '14.5' },
+      samsunginternet_android: [{ version_added: '≤11' }, { version_added: '5', flags: [] }],
+      webview_android: { version_added: '70' },
+      chrome_android: { version_added: '71' },
+    },
+  );
+  assert.deepEqual(
+    versionReport(table, coreJs, bcd).map(item => `${item.browser} ${item.coreJs} ${item.bcd}`),
+    ['chrome-android 70 71', 'ios 14 14.5', 'samsung 10 11'],
+  );
+});
+
+test('the version report skips values that are not versions and browsers that core-js does not list', () => {
+  const [table, coreJs, bcd] = setup(
+    { chrome: '1', firefox: '1', safari: '1', edge: '1' },
+    {
+      chrome: { version_added: true },
+      firefox: { version_added: false },
+      safari: { version_added: 'preview' },
+      edge: { version_added: null },
+      opera: { version_added: '99' },
+    },
+  );
+  assert.deepEqual(versionReport(table, coreJs, bcd), []);
+});
+
+test('the version report is sorted by feature, module and browser', () => {
+  const table: Table = {
+    coreJs: '0.0.0',
+    bcd: '1.0.0',
+    features: {
+      'api.B': { entry: '', modules: ['es.b', 'es.a'], dependencies: [] },
+      'api.A': { entry: '', modules: ['es.a'], dependencies: [] },
+    },
+  };
+  const coreJs: CoreJs = {
+    root: '',
+    version: '0.0.0',
+    modules: ['es.b', 'es.a'],
+    data: { 'es.a': { safari: '1', chrome: '1' }, 'es.b': { chrome: '1' } },
+    entries: {},
+  };
+  const support = { chrome: { version_added: '2' }, safari: { version_added: '2' } };
+  const bcd = { api: { A: { __compat: { support } }, B: { __compat: { support } } } };
+  assert.deepEqual(
+    versionReport(table, coreJs, bcd).map(item => `${item.feature} ${item.module} ${item.browser}`),
+    ['api.A es.a chrome', 'api.A es.a safari', 'api.B es.a chrome', 'api.B es.a safari', 'api.B es.b chrome'],
+  );
+});
+
+test('compareVersions compares each part as a number', () => {
+  assert.equal(compareVersions('9', '10') < 0, true);
+  assert.equal(compareVersions('3.47', '3.9') > 0, true);
+  assert.equal(compareVersions('14', '14.0'), 0);
+  assert.equal(compareVersions('14.1', '14') > 0, true);
+});

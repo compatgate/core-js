@@ -24,6 +24,7 @@ export interface Definitions {
 type CallName =
   | '$'
   | 'defineBuiltIn'
+  | 'defineBuiltIns'
   | 'defineBuiltInAccessor'
   | 'exportTypedArrayMethod'
   | 'exportTypedArrayStaticMethod'
@@ -33,7 +34,9 @@ type CallName =
   | 'defineIterator'
   | 'setSpecies'
   | 'setToStringTag'
-  | 'addToUnscopables';
+  | 'addToUnscopables'
+  | 'defineSymbolToPrimitive'
+  | 'fixRegExpWellKnownSymbolLogic';
 
 /**
  * The defining helpers, keyed by the file in `internals/` and, for a helper that is a property of the file's
@@ -42,6 +45,7 @@ type CallName =
 const CALLS: ReadonlyMap<string, CallName> = new Map([
   ['export', '$'],
   ['define-built-in', 'defineBuiltIn'],
+  ['define-built-ins', 'defineBuiltIns'],
   ['define-built-in-accessor', 'defineBuiltInAccessor'],
   ['array-buffer-view-core.exportTypedArrayMethod', 'exportTypedArrayMethod'],
   ['array-buffer-view-core.exportTypedArrayStaticMethod', 'exportTypedArrayStaticMethod'],
@@ -52,6 +56,8 @@ const CALLS: ReadonlyMap<string, CallName> = new Map([
   ['set-species', 'setSpecies'],
   ['set-to-string-tag', 'setToStringTag'],
   ['add-to-unscopables', 'addToUnscopables'],
+  ['symbol-define-to-primitive', 'defineSymbolToPrimitive'],
+  ['fix-regexp-well-known-symbol-logic', 'fixRegExpWellKnownSymbolLogic'],
 ]);
 
 const REQUIRE_PATH = /^\.\.\/(internals|modules)\/(.+)$/;
@@ -61,12 +67,16 @@ const MAX_DEPTH = 32;
 
 type Target = { kind: 'global' } | { kind: 'object'; object: string; prototype: boolean };
 
-/** Where an expression comes from, with the property accesses after its base. */
+/**
+ * Where an expression comes from, with the property accesses after its base. `values` is a name that receives several
+ * plain values: only `object` can still resolve it, by comparing what each value gives.
+ */
 type Trace =
   | { kind: 'name'; name: string; path: string[] }
   | { kind: 'require'; directory: string; name: string; path: string[] }
   | { kind: 'call'; call: CallExpression; path: string[] }
-  | { kind: 'string'; value: string; path: string[] };
+  | { kind: 'string'; value: string; path: string[] }
+  | { kind: 'values'; name: string; path: string[] };
 
 type Argument = Expression | SpreadElement | undefined;
 
@@ -166,6 +176,13 @@ export class Scope {
   readonly #reassigned = new Set<string>();
   /** Every value that a name receives, from a declaration or from `=`. */
   readonly #sources: Array<[string, Expression]> = [];
+  /**
+   * Names that receive a value the parser cannot see: a parameter, a function or class name, a catch binding,
+   * a pattern, a loop variable, an operator such as `+=` or `++`. Their plain values do not tell what they hold.
+   */
+  readonly #opaque = new Set<string>();
+  /** Local names that `$({ global: true })` exports, and the global that each becomes. */
+  readonly #exported = new Map<string, string>();
   /** Internals files and their properties that a name may hold, as `<file>` or `<file>.<property>`. */
   readonly #possible = new Map<string, Set<string>>();
 
@@ -187,6 +204,7 @@ export class Scope {
         case 'ArrowFunctionExpression':
           if (node.type !== 'ArrowFunctionExpression' && node.id) {
             this.#declare(node.id.name, null);
+            this.#opaque.add(node.id.name);
           }
           for (const param of node.params) {
             this.#declareAll(patternNames(param));
@@ -196,6 +214,7 @@ export class Scope {
         case 'ClassExpression':
           if (node.id) {
             this.#declare(node.id.name, null);
+            this.#opaque.add(node.id.name);
           }
           break;
         case 'CatchClause':
@@ -207,22 +226,79 @@ export class Scope {
           this.#reassignAll(patternNames(node.left));
           if (node.operator === '=' && node.left.type === 'Identifier') {
             this.#sources.push([node.left.name, node.right]);
+          } else {
+            this.#addOpaque(patternNames(node.left));
           }
           break;
         case 'UpdateExpression':
           if (node.argument.type === 'Identifier') {
             this.#reassigned.add(node.argument.name);
+            this.#opaque.add(node.argument.name);
           }
           break;
         case 'ForInStatement':
         case 'ForOfStatement':
-          if (node.left.type !== 'VariableDeclaration') {
+          if (node.left.type === 'VariableDeclaration') {
+            for (const declarator of node.left.declarations) {
+              this.#addOpaque(patternNames(declarator.id));
+            }
+          } else {
             this.#reassignAll(patternNames(node.left));
+            this.#addOpaque(patternNames(node.left));
           }
           break;
       }
     }
     this.#collectPossible();
+    this.#collectExported(nodes);
+  }
+
+  /**
+   * core-js keeps the native constructor or its own replacement in one local variable and exports that variable as
+   * the global. So the variable holds the global whichever branch ran, and definitions on it are definitions on the
+   * global. A name exported under two globals stays unknown.
+   */
+  #collectExported(nodes: readonly AnyNode[]): void {
+    const ambiguous = new Set<string>();
+    for (const node of nodes) {
+      if (node.type !== 'CallExpression' || this.helper(node.callee) !== 'export') {
+        continue;
+      }
+      const [options, source] = node.arguments;
+      if (options?.type !== 'ObjectExpression' || source?.type !== 'ObjectExpression') {
+        continue;
+      }
+      if (this.truthy(option(options, 'global')) !== true) {
+        continue;
+      }
+      for (const property of source.properties) {
+        if (property.type !== 'Property' || property.computed) {
+          continue;
+        }
+        const global =
+          property.key.type === 'Identifier'
+            ? property.key.name
+            : property.key.type === 'Literal'
+              ? String(property.key.value)
+              : null;
+        if (global === null) {
+          continue;
+        }
+        for (const name of branchNames(property.value as Expression)) {
+          if (!this.#values.has(name)) {
+            continue;
+          }
+          const known = this.#exported.get(name);
+          if (known !== undefined && known !== global) {
+            ambiguous.add(name);
+          }
+          this.#exported.set(name, global);
+        }
+      }
+    }
+    for (const name of ambiguous) {
+      this.#exported.delete(name);
+    }
   }
 
   /** Repeats over all values until no name gains a reference: an alias may come before the name it copies. */
@@ -341,6 +417,13 @@ export class Scope {
     for (const name of names) {
       this.#declare(name, null);
     }
+    this.#addOpaque(names);
+  }
+
+  #addOpaque(names: readonly string[]): void {
+    for (const name of names) {
+      this.#opaque.add(name);
+    }
   }
 
   #reassignAll(names: readonly string[]): void {
@@ -418,17 +501,48 @@ export class Scope {
           break;
         }
         case 'Identifier': {
+          const global = this.#exported.get(node.name);
+          if (global !== undefined) {
+            return { kind: 'name', name: global, path };
+          }
           const value = this.constant(node.name);
           if (value === undefined) {
             return { kind: 'name', name: node.name, path };
           }
-          if (value === null || seen.has(node.name)) {
+          if (seen.has(node.name)) {
             return null;
+          }
+          if (value === null) {
+            return this.#opaque.has(node.name) || this.#valuesOf(node.name).length === 0
+              ? null
+              : { kind: 'values', name: node.name, path };
           }
           seen.add(node.name);
           node = value;
           break;
         }
+        case 'LogicalExpression': {
+          // `A && A.prototype` only checks that `A` exists; a definition needs an object, so the value is the right side.
+          const base = memberBase(node.right);
+          if (
+            node.operator !== '&&' ||
+            node.left.type !== 'Identifier' ||
+            base.type !== 'Identifier' ||
+            base.name !== node.left.name ||
+            base === node.right
+          ) {
+            return null;
+          }
+          node = node.right;
+          break;
+        }
+        case 'AssignmentExpression':
+          // After `x = a.b = c`, `x` and `a.b` hold one object, and `a.b` says which.
+          if (node.operator !== '=' || node.left.type !== 'MemberExpression') {
+            return null;
+          }
+          node = node.left;
+          break;
         case 'CallExpression': {
           const required = this.required(node);
           return required === null ? { kind: 'call', call: node, path } : { kind: 'require', ...required, path };
@@ -439,6 +553,10 @@ export class Scope {
           return null;
       }
     }
+  }
+
+  #valuesOf(name: string): Expression[] {
+    return this.#sources.filter(([source]) => source === name).map(([, value]) => value);
   }
 
   string(node: Argument, depth = 0): string | null {
@@ -488,6 +606,11 @@ export class Scope {
   }
 
   object(node: Argument): Target | null {
+    return this.#object(node, new Set());
+  }
+
+  /** `resolving` holds the names whose values are being compared, so that a cycle of values ends. */
+  #object(node: Argument, resolving: Set<string>): Target | null {
     if (node === undefined || node.type === 'SpreadElement') {
       return null;
     }
@@ -498,6 +621,28 @@ export class Scope {
     let target: Target;
     let path = trace.path;
     switch (trace.kind) {
+      case 'values': {
+        // core-js assigns a constructor or a prototype in each branch of a check; all branches must agree.
+        if (resolving.has(trace.name) || resolving.size > MAX_DEPTH) {
+          return null;
+        }
+        resolving.add(trace.name);
+        let found: Target | null = null;
+        for (const value of this.#valuesOf(trace.name)) {
+          const next = this.#object(value, resolving);
+          if (next === null || (found !== null && !sameTarget(found, next))) {
+            found = null;
+            break;
+          }
+          found = next;
+        }
+        resolving.delete(trace.name);
+        if (found === null) {
+          return null;
+        }
+        target = found;
+        break;
+      }
       case 'name':
         target =
           trace.name === 'globalThis' ? { kind: 'global' } : { kind: 'object', object: trace.name, prototype: false };
@@ -525,8 +670,13 @@ export class Scope {
         break;
       }
       case 'call': {
+        // `getBuiltIn('X')` reads the global X; `collection('X', …)` returns the constructor X that it exports.
         const name = this.string(trace.call.arguments[0]);
-        if (trace.call.arguments.length !== 1 || this.helper(trace.call.callee) !== 'get-built-in' || name === null) {
+        const helper = this.helper(trace.call.callee);
+        const known =
+          (helper === 'get-built-in' && trace.call.arguments.length === 1) ||
+          (helper === 'collection' && trace.call.arguments.length >= 1);
+        if (!known || name === null) {
           return null;
         }
         target = { kind: 'object', object: name, prototype: false };
@@ -578,6 +728,38 @@ class Collector {
   }
 }
 
+function sameTarget(a: Target, b: Target): boolean {
+  if (a.kind === 'global' || b.kind === 'global') {
+    return a.kind === b.kind;
+  }
+  return a.object === b.object && a.prototype === b.prototype;
+}
+
+/** The object at the start of a chain of member accesses: `A` for `A.prototype.x`. */
+function memberBase(node: Expression): Expression | Super {
+  let base: Expression | Super = node;
+  while (base.type === 'MemberExpression') {
+    base = base.object;
+  }
+  return base;
+}
+
+/** The names that a value may be: the expression itself, or the branches of a condition or a logical operator. */
+function branchNames(start: Expression): string[] {
+  const names: string[] = [];
+  const stack: Expression[] = [start];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (node.type === 'Identifier') {
+      names.push(node.name);
+    } else if (node.type === 'ConditionalExpression') {
+      stack.push(node.consequent, node.alternate);
+    } else if (node.type === 'LogicalExpression') {
+      stack.push(node.left, node.right);
+    }
+  }
+  return names;
+}
+
 function member(target: Target, name: string): Triple {
   if (target.kind === 'global') {
     return { kind: 'global', name };
@@ -604,6 +786,9 @@ function readCall(scope: Scope, result: Collector, name: CallName, call: CallExp
       }
       return;
     }
+    case 'defineBuiltIns':
+      readBuiltIns(scope, result, call);
+      return;
     case 'exportTypedArrayMethod':
     case 'exportTypedArrayStaticMethod': {
       const key = scope.key(args[0]);
@@ -616,8 +801,8 @@ function readCall(scope: Scope, result: Collector, name: CallName, call: CallExp
     }
     case 'defineWellKnownSymbol':
     case 'collection':
-    case 'createTypedArrayConstructor':
-    case 'setSpecies': {
+    case 'setSpecies':
+    case 'fixRegExpWellKnownSymbolLogic': {
       const value = scope.string(args[0]);
       if (value === null) {
         result.fail(call, name, 'with a name that is not a constant');
@@ -625,13 +810,32 @@ function readCall(scope: Scope, result: Collector, name: CallName, call: CallExp
         result.add({ kind: 'static', object: 'Symbol', member: value });
       } else if (name === 'collection') {
         result.add({ kind: 'global', name: value });
-      } else if (name === 'createTypedArrayConstructor') {
-        result.add({ kind: 'global', name: `${value}Array` });
+      } else if (name === 'fixRegExpWellKnownSymbolLogic') {
+        // The helper replaces `String.prototype[KEY]` and `RegExp.prototype[@@KEY]` together.
+        result.add({ kind: 'proto', object: 'String', member: value });
+        result.add({ kind: 'proto', object: 'RegExp', member: `@@${value}` });
       } else {
         result.add({ kind: 'static', object: value, member: '@@species' });
       }
       return;
     }
+    case 'createTypedArrayConstructor': {
+      // `createTypedArrayConstructor(TYPE, wrapper, CLAMPED)` names the constructor `TYPE + 'Clamped'? + 'Array'`.
+      const value = scope.string(args[0]);
+      const clamped = scope.truthy(args[2]);
+      if (value === null) {
+        result.fail(call, name, 'with a name that is not a constant');
+      } else if (clamped === null) {
+        result.fail(call, name, 'with a CLAMPED argument that is not a constant');
+      } else {
+        result.add({ kind: 'global', name: `${value}${clamped ? 'Clamped' : ''}Array` });
+      }
+      return;
+    }
+    case 'defineSymbolToPrimitive':
+      // The helper takes no arguments: it always targets `Symbol.prototype[@@toPrimitive]`.
+      result.add({ kind: 'proto', object: 'Symbol', member: '@@toPrimitive' });
+      return;
     case 'defineIterator':
       readIterator(scope, result, call);
       return;
@@ -677,6 +881,31 @@ function readExport(scope: Scope, result: Collector, call: CallExpression): void
     result.fail(call, '$', 'with a source that is not an object literal');
     return;
   }
+  for (const key of sourceKeys(scope, result, source, '$')) {
+    result.add(member(target, key));
+  }
+}
+
+/** `defineBuiltIns(O, source, options)` calls `defineBuiltIn(O, key, …)` for each key of the source. */
+function readBuiltIns(scope: Scope, result: Collector, call: CallExpression): void {
+  const [object, source] = call.arguments;
+  const target = scope.object(object);
+  if (target === null) {
+    result.fail(call, 'defineBuiltIns', 'with an object that is not a constant');
+    return;
+  }
+  if (source?.type !== 'ObjectExpression') {
+    result.fail(call, 'defineBuiltIns', 'with a source that is not an object literal');
+    return;
+  }
+  for (const key of sourceKeys(scope, result, source, 'defineBuiltIns')) {
+    result.add(member(target, key));
+  }
+}
+
+/** The keys of an object literal; a key that the parser cannot compute goes to `unresolved`. */
+function sourceKeys(scope: Scope, result: Collector, source: ObjectExpression, name: CallName): string[] {
+  const keys: string[] = [];
   for (const property of source.properties) {
     let key: string | null = null;
     if (property.type === 'Property') {
@@ -689,11 +918,12 @@ function readExport(scope: Scope, result: Collector, call: CallExpression): void
       }
     }
     if (key === null) {
-      result.fail(property, '$', 'with a source key that is not a constant');
+      result.fail(property, name, 'with a source key that is not a constant');
     } else {
-      result.add(member(target, key));
+      keys.push(key);
     }
   }
+  return keys;
 }
 
 /** The value of one option. A later duplicate key wins, as it does at run time. */

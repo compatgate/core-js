@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
+  analyzeDependencies,
   definers,
   dependencies,
-  freeIdentifierWarnings,
   freeReads,
   globalReads,
   pickEntry,
@@ -174,10 +174,15 @@ test('a definer outside the entry is dropped', () => {
 });
 
 test('an entry module without a read is not a dependency', () => {
-  const coreJs = coreJsFixture(iterator, {
-    entries: { 'core-js/stable/iterator/map': ['es.iterator.constructor', 'es.iterator.map', 'es.iterator.filter'] },
-  });
-  const result = dependencies(coreJs, collectModules(coreJs, {}));
+  const coreJs = coreJsFixture(
+    { ...iterator, 'modules/es.iterator.filter.js': defines('Other') },
+    {
+      entries: { 'core-js/stable/iterator/map': ['es.iterator.constructor', 'es.iterator.map', 'es.iterator.filter'] },
+    },
+  );
+  const modules = collectModules(coreJs, {});
+  assert.deepEqual(definers(modules).get('Other'), ['es.iterator.filter']);
+  const result = dependencies(coreJs, modules);
   assert.deepEqual(result.get('es.iterator.map'), ['es.iterator.constructor']);
   assert.deepEqual(result.get('es.iterator.constructor'), []);
 });
@@ -234,7 +239,7 @@ test('mutual dependencies terminate and exclude the module itself', () => {
   assert.deepEqual(result.get('es.b'), ['es.a']);
 });
 
-test('freeIdentifierWarnings lists bare reads of a definer in the entry that are not dependencies', () => {
+test('analyzeDependencies lists bare reads of a definer in the entry that are not dependencies', () => {
   const coreJs = coreJsFixture(
     {
       'modules/es.url.js': defines('URL'),
@@ -252,8 +257,37 @@ test('freeIdentifierWarnings lists bare reads of a definer in the entry that are
     },
   );
   const modules = collectModules(coreJs, {});
-  assert.deepEqual(dependencies(coreJs, modules).get('es.url.parse'), ['es.url']);
-  assert.deepEqual(freeIdentifierWarnings(coreJs, modules), [
+  const analysis = analyzeDependencies(coreJs, modules);
+  assert.deepEqual(analysis.dependencies.get('es.url.parse'), ['es.url']);
+  assert.deepEqual(analysis.freeIdentifiers, [
     'es.params.size: reads URLSearchParams by name; es.params defines it and is in core-js/stable/url',
+  ]);
+});
+
+test('analyzeDependencies lists read sites with a name that is not a constant, once per file and line', () => {
+  const coreJs = coreJsFixture(
+    {
+      'modules/es.a.js': `require('../internals/shared');
+        var $ = require('../internals/export');
+        $({ target: NAME, proto: true }, { x: 1 });`,
+      'modules/es.b.js': `require('../internals/shared');`,
+      'internals/shared.js': `var getBuiltIn = require('../internals/get-built-in');
+        var globalThis = require('../internals/global-this');
+        getBuiltIn(name);
+        globalThis[key]; globalThis[key];
+        getBuiltIn('Known');`,
+      'internals/export.js': ``,
+      // The helper reads the global of its argument; the call sites report the names.
+      'internals/get-built-in.js': `var globalThis = require('../internals/global-this'); globalThis[namespace];`,
+      'internals/global-this.js': ``,
+    },
+    { entries: { 'core-js/stable/a': ['es.a'], 'core-js/stable/b': ['es.b'] } },
+  );
+  // The target of `$` is also an unresolved definition; the not-feature entry lets the module through.
+  const modules = collectModules(coreJs, {}, { 'es.a': 'test' });
+  assert.deepEqual(analyzeDependencies(coreJs, modules).unresolvedReads, [
+    'modules/es.a.js line 3: $ target with a name that is not a constant',
+    'internals/shared.js line 3: get-built-in with a name that is not a constant',
+    'internals/shared.js line 4: globalThis[…] with a name that is not a constant',
   ]);
 });

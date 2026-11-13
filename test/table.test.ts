@@ -66,7 +66,7 @@ test('fetch and Request have no row: core-js only wraps the native ones', () => 
 });
 
 test('wrapper and patch modules do not own the feature that they wrap', () => {
-  const owners = (id: string): string[] | undefined => table.features[id]?.modules;
+  const owners = (id: string): readonly string[] | undefined => table.features[id]?.modules;
   assert.deepEqual(owners('api.DOMException'), ['web.dom-exception.constructor']);
   assert.deepEqual(owners('javascript.builtins.Symbol'), ['es.symbol']);
   assert.deepEqual(owners('javascript.builtins.AggregateError'), ['es.aggregate-error']);

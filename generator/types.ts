@@ -31,17 +31,8 @@ export interface Entry {
   modules: readonly string[];
 }
 
-export interface FeatureRow {
-  entry: string;
-  modules: string[];
-  dependencies: string[];
-}
-
-export interface Table {
-  coreJs: string;
-  bcd: string;
-  features: Record<string, FeatureRow>;
-}
+// The shape of `table.json` is defined in `src`, which `dist/` is built from; the generator writes the same shape.
+export type { FeatureRow, Table } from '../src/table.ts';
 
 export class GenerationError extends Error {
   readonly problems: readonly string[];

@@ -87,10 +87,30 @@ test('es.map does not capture es.map.group-by', () => {
   assert.ok(r?.status === 'polyfill' && r.modules.includes('es.map') && !r.modules.includes('es.map.group-by'));
 });
 
-test('a feature with several own modules is a polyfill when one is needed', () => {
-  const r = get('api.URLSearchParams', 'ie 11');
-  assert.equal(r?.status, 'polyfill');
-  assert.ok(r?.status === 'polyfill' && r.modules.includes('web.url-search-params'));
+// Array.@@unscopables owns 14 modules; on Chrome 100 only the three change-by-copy ones are missing.
+test('a multi-owner feature lists only the own modules that targets need', () => {
+  assert.deepEqual(get('javascript.builtins.Array.@@unscopables', 'chrome 100'), {
+    status: 'polyfill',
+    modules: ['es.array.to-reversed', 'es.array.to-sorted', 'es.array.to-spliced'],
+  });
+});
+
+test('a multi-owner feature is native when no own module is needed', () => {
+  assert.deepEqual(get('api.URLSearchParams', 'safari 16'), { status: 'native' });
+});
+
+test('whitespace-only and empty-element targets throw TypeError', () => {
+  for (const targets of [' ', [' '], ['']]) {
+    assert.throws(() => resolvePolyfills({ features: [], targets, coreJsVersion: v }), TypeError);
+  }
+});
+
+test('a version without a patch is accepted and compared correctly', () => {
+  assert.deepEqual(get('javascript.builtins.JSON.parse', 'safari 15.6', '3.47'), {
+    status: 'polyfill',
+    modules: ['es.json.parse'],
+  });
+  assert.deepEqual(get('javascript.builtins.JSON.parse', 'safari 15.6', '3.9'), { status: 'none', requires: '3.47' });
 });
 
 test('targets accept an array', () => {

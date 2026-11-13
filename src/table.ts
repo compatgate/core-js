@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-// The generator keeps its own copy of these types: `src` is compiled alone into `dist`, so it cannot import `generator/`.
+// `src` is compiled alone into `dist`, so it cannot import `generator/`; the generator imports these types from here.
 export interface FeatureRow {
   entry: string;
   /** The core-js modules that the feature owns. */

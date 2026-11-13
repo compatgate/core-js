@@ -41,8 +41,8 @@ function validate(options: ResolveOptions): void {
   }
   const { targets } = options;
   const validTargets = Array.isArray(targets)
-    ? targets.length > 0 && targets.every(target => typeof target === 'string' && target !== '')
-    : typeof targets === 'string' && targets !== '';
+    ? targets.length > 0 && targets.every(target => typeof target === 'string' && target.trim() !== '')
+    : typeof targets === 'string' && targets.trim() !== '';
   // Empty targets would make browserslist fall back to its defaults and give an answer for the wrong browsers.
   if (!validTargets)
     throw new TypeError('targets must be a non-empty string or a non-empty array of non-empty strings');

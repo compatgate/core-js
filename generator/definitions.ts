@@ -12,13 +12,22 @@ import {
 import { INTERNAL_OBJECTS } from './lists.ts';
 import { formatTriple, type Triple } from './types.ts';
 
+export interface Unresolved {
+  /** `line 12: $ with …`, for messages. */
+  message: string;
+  /** The trimmed source line where the call starts: a manual pair names an accepted site by it, not by the number. */
+  text: string;
+}
+
 export interface Definitions {
   /** No repeats, in the order of the file. */
   triples: Triple[];
-  /** Calls of the table whose arguments the parser cannot compute, as `line 12: $ with …`. */
-  unresolved: string[];
+  /** Calls of the table whose arguments the parser cannot compute. */
+  unresolved: Unresolved[];
   /** Bare names from `require('../modules/…')` and `require('../internals/…')`, in the order of the file. */
   requires: { modules: string[]; internals: string[] };
+  /** Keys of `INTERNAL_OBJECTS` that resolved an object in the file, so that an unused entry shows as stale. */
+  internalObjects: string[];
 }
 
 type CallName =
@@ -88,7 +97,7 @@ export function findDefinitions(source: string): Definitions {
     .filter((node): node is CallExpression => node.type === 'CallExpression')
     .sort((a, b) => a.start - b.start);
 
-  const result = new Collector();
+  const result = new Collector(source.split('\n'));
   for (const call of calls) {
     const required = scope.required(call);
     if (required !== null) {
@@ -105,7 +114,7 @@ export function findDefinitions(source: string): Definitions {
       result.fail(call, possible, 'with a helper that is not a constant');
     }
   }
-  return result.definitions();
+  return { ...result.definitions(), internalObjects: [...scope.internalObjects] };
 }
 
 export function collectNodes(program: Node): AnyNode[] {
@@ -185,6 +194,8 @@ export class Scope {
   readonly #exported = new Map<string, string>();
   /** Internals files and their properties that a name may hold, as `<file>` or `<file>.<property>`. */
   readonly #possible = new Map<string, Set<string>>();
+  /** Keys of `INTERNAL_OBJECTS` that `object` used. */
+  readonly internalObjects = new Set<string>();
 
   constructor(nodes: readonly AnyNode[]) {
     for (const node of nodes) {
@@ -285,7 +296,8 @@ export class Scope {
           continue;
         }
         for (const name of branchNames(property.value as Expression)) {
-          if (!this.#values.has(name)) {
+          // A parameter or another opaque name may shadow the exported variable inside a function.
+          if (!this.#values.has(name) || this.#opaque.has(name)) {
             continue;
           }
           const known = this.#exported.get(name);
@@ -656,16 +668,17 @@ export class Scope {
           break;
         }
         const property = path[0] === undefined ? undefined : `${trace.name}.${path[0]}`;
-        let entry =
-          property !== undefined && Object.hasOwn(INTERNAL_OBJECTS, property) ? INTERNAL_OBJECTS[property] : undefined;
-        if (entry === undefined) {
-          entry = Object.hasOwn(INTERNAL_OBJECTS, trace.name) ? INTERNAL_OBJECTS[trace.name] : undefined;
+        let key = property !== undefined && Object.hasOwn(INTERNAL_OBJECTS, property) ? property : undefined;
+        if (key === undefined) {
+          key = Object.hasOwn(INTERNAL_OBJECTS, trace.name) ? trace.name : undefined;
         } else {
           path = path.slice(1);
         }
-        if (entry === undefined) {
+        if (key === undefined) {
           return null;
         }
+        this.internalObjects.add(key);
+        const entry = INTERNAL_OBJECTS[key]!;
         target = { kind: 'object', object: entry.object, prototype: entry.prototype };
         break;
       }
@@ -699,10 +712,15 @@ export class Scope {
 }
 
 class Collector {
+  readonly #lines: readonly string[];
   readonly #triples = new Map<string, Triple>();
-  readonly #unresolved: string[] = [];
+  readonly #unresolved: Unresolved[] = [];
   readonly #modules = new Set<string>();
   readonly #internals = new Set<string>();
+
+  constructor(lines: readonly string[]) {
+    this.#lines = lines;
+  }
 
   add(triple: Triple): void {
     const key = `${triple.kind} ${formatTriple(triple)}`;
@@ -712,14 +730,15 @@ class Collector {
   }
 
   fail(node: Node, name: CallName, reason: string): void {
-    this.#unresolved.push(`line ${node.loc?.start.line ?? 0}: ${name} ${reason}`);
+    const line = node.loc?.start.line ?? 0;
+    this.#unresolved.push({ message: `line ${line}: ${name} ${reason}`, text: (this.#lines[line - 1] ?? '').trim() });
   }
 
   require(directory: string, name: string): void {
     (directory === 'modules' ? this.#modules : this.#internals).add(name);
   }
 
-  definitions(): Definitions {
+  definitions(): Omit<Definitions, 'internalObjects'> {
     return {
       triples: [...this.#triples.values()],
       unresolved: this.#unresolved,
@@ -744,7 +763,10 @@ function memberBase(node: Expression): Expression | Super {
   return base;
 }
 
-/** The names that a value may be: the expression itself, or the branches of a condition or a logical operator. */
+/**
+ * The names that a value may be: the expression itself, or the branches of a condition or a logical operator.
+ * The left side of `&&` is only a check: the value is the right side whenever the left one is an object.
+ */
 function branchNames(start: Expression): string[] {
   const names: string[] = [];
   const stack: Expression[] = [start];
@@ -754,7 +776,7 @@ function branchNames(start: Expression): string[] {
     } else if (node.type === 'ConditionalExpression') {
       stack.push(node.consequent, node.alternate);
     } else if (node.type === 'LogicalExpression') {
-      stack.push(node.left, node.right);
+      stack.push(...(node.operator === '&&' ? [node.right] : [node.left, node.right]));
     }
   }
   return names;

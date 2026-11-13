@@ -137,8 +137,8 @@ const iterator = {
 
 test('definers maps a global name to the modules with that global triple', () => {
   const modules = new Map<string, ModuleInfo>([
-    ['es.a', { triples: [{ kind: 'global', name: 'A' }], files: [] }],
-    ['es.b', { triples: [{ kind: 'static', object: 'A', member: 'from' }], files: [] }],
+    ['es.a', { triples: [{ kind: 'global', name: 'A' }], excluded: [], files: [] }],
+    ['es.b', { triples: [{ kind: 'static', object: 'A', member: 'from' }], excluded: [], files: [] }],
     [
       'es.c',
       {
@@ -146,6 +146,7 @@ test('definers maps a global name to the modules with that global triple', () =>
           { kind: 'global', name: 'A' },
           { kind: 'global', name: 'C' },
         ],
+        excluded: [],
         files: [],
       },
     ],

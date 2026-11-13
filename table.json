@@ -12,8 +12,7 @@
     "api.DOMException": {
       "entry": "core-js/stable/dom-exception/constructor",
       "modules": [
-        "web.dom-exception.constructor",
-        "web.dom-exception.stack"
+        "web.dom-exception.constructor"
       ],
       "dependencies": []
     },
@@ -22,27 +21,21 @@
       "modules": [
         "web.dom-exception.constructor"
       ],
-      "dependencies": [
-        "web.dom-exception.stack"
-      ]
+      "dependencies": []
     },
     "api.DOMException.message": {
       "entry": "core-js/stable/dom-exception/constructor",
       "modules": [
         "web.dom-exception.constructor"
       ],
-      "dependencies": [
-        "web.dom-exception.stack"
-      ]
+      "dependencies": []
     },
     "api.DOMException.name": {
       "entry": "core-js/stable/dom-exception/constructor",
       "modules": [
         "web.dom-exception.constructor"
       ],
-      "dependencies": [
-        "web.dom-exception.stack"
-      ]
+      "dependencies": []
     },
     "api.DOMTokenList.@@iterator": {
       "entry": "core-js/stable/dom-collections/iterator",
@@ -280,7 +273,13 @@
       "entry": "core-js/stable/url/parse",
       "modules": [
         "web.url",
-        "web.url-search-params",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.delete.value_parameter": {
+      "entry": "core-js/stable/url-search-params",
+      "modules": [
         "web.url-search-params.delete"
       ],
       "dependencies": []
@@ -321,7 +320,13 @@
       "entry": "core-js/stable/url/parse",
       "modules": [
         "web.url",
-        "web.url-search-params",
+        "web.url-search-params"
+      ],
+      "dependencies": []
+    },
+    "api.URLSearchParams.has.value_parameter": {
+      "entry": "core-js/stable/url-search-params",
+      "modules": [
         "web.url-search-params.has"
       ],
       "dependencies": []
@@ -409,8 +414,7 @@
         "web.atob"
       ],
       "dependencies": [
-        "web.dom-exception.constructor",
-        "web.dom-exception.stack"
+        "web.dom-exception.constructor"
       ]
     },
     "api.btoa": {
@@ -419,8 +423,7 @@
         "web.btoa"
       ],
       "dependencies": [
-        "web.dom-exception.constructor",
-        "web.dom-exception.stack"
+        "web.dom-exception.constructor"
       ]
     },
     "api.queueMicrotask": {
@@ -451,15 +454,13 @@
       ],
       "dependencies": [
         "es.set",
-        "web.dom-exception.constructor",
-        "web.dom-exception.stack"
+        "web.dom-exception.constructor"
       ]
     },
     "javascript.builtins.AggregateError": {
       "entry": "core-js/stable/promise/any",
       "modules": [
-        "es.aggregate-error",
-        "es.aggregate-error.cause"
+        "es.aggregate-error"
       ],
       "dependencies": []
     },
@@ -1635,9 +1636,8 @@
       "dependencies": []
     },
     "javascript.builtins.Object.create": {
-      "entry": "core-js/stable/symbol/for",
+      "entry": "core-js/stable/object/create",
       "modules": [
-        "es.symbol",
         "es.object.create"
       ],
       "dependencies": []
@@ -1650,17 +1650,15 @@
       "dependencies": []
     },
     "javascript.builtins.Object.defineProperties": {
-      "entry": "core-js/stable/symbol/for",
+      "entry": "core-js/stable/object/define-properties",
       "modules": [
-        "es.symbol",
         "es.object.define-properties"
       ],
       "dependencies": []
     },
     "javascript.builtins.Object.defineProperty": {
-      "entry": "core-js/stable/symbol/for",
+      "entry": "core-js/stable/object/define-property",
       "modules": [
-        "es.symbol",
         "es.object.define-property"
       ],
       "dependencies": []
@@ -1694,9 +1692,8 @@
       "dependencies": []
     },
     "javascript.builtins.Object.getOwnPropertyDescriptor": {
-      "entry": "core-js/stable/symbol/for",
+      "entry": "core-js/stable/object/get-own-property-descriptor",
       "modules": [
-        "es.symbol",
         "es.object.get-own-property-descriptor"
       ],
       "dependencies": []
@@ -1709,9 +1706,8 @@
       "dependencies": []
     },
     "javascript.builtins.Object.getOwnPropertyNames": {
-      "entry": "core-js/stable/symbol/for",
+      "entry": "core-js/stable/object/get-own-property-names",
       "modules": [
-        "es.symbol",
         "es.object.get-own-property-names"
       ],
       "dependencies": []
@@ -1797,13 +1793,6 @@
       "entry": "core-js/stable/object/prevent-extensions",
       "modules": [
         "es.object.prevent-extensions"
-      ],
-      "dependencies": []
-    },
-    "javascript.builtins.Object.propertyIsEnumerable": {
-      "entry": "core-js/stable/symbol/for",
-      "modules": [
-        "es.symbol"
       ],
       "dependencies": []
     },
@@ -2490,8 +2479,7 @@
     "javascript.builtins.Symbol": {
       "entry": "core-js/stable/symbol/for",
       "modules": [
-        "es.symbol",
-        "es.symbol.description"
+        "es.symbol"
       ],
       "dependencies": []
     },

@@ -96,7 +96,7 @@ export function checkComments(
   }
 
   for (const [name, info] of modules) {
-    const known = new Set(info.triples.map(triple => `${triple.kind} ${formatTriple(triple)}`));
+    const known = new Set([...info.triples, ...info.excluded].map(triple => `${triple.kind} ${formatTriple(triple)}`));
     const skipped = new Set((Object.hasOwn(exceptions, name) ? exceptions[name]! : []).map(entry => entry.path));
     const seen = new Set<string>();
     const reported = new Set<string>();

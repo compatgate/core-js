@@ -102,3 +102,19 @@ test('compareVersions compares each part as a number', () => {
   assert.equal(compareVersions('14', '14.0'), 0);
   assert.equal(compareVersions('14.1', '14') > 0, true);
 });
+
+test('the version report takes the first statement without flags, prefix or alternative name', () => {
+  const [table, coreJs, bcd] = setup(
+    { chrome: '10', firefox: '10', safari: '10', edge: '10' },
+    {
+      chrome: [{ version_added: '5', flags: [{ type: 'preference', name: 'x' }] }, { version_added: '20' }],
+      firefox: [{ version_added: '5', prefix: 'moz' }, { version_added: '30' }],
+      safari: [{ version_added: '5', alternative_name: 'webkitX' }, { version_added: '40' }],
+      edge: [{ version_added: '5', flags: [] }],
+    },
+  );
+  assert.deepEqual(
+    versionReport(table, coreJs, bcd).map(item => `${item.browser} ${item.bcd}`),
+    ['chrome 20', 'firefox 30', 'safari 40'],
+  );
+});

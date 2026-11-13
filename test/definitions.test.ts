@@ -204,7 +204,7 @@ test('a variable as the options argument of $ goes to unresolved', () => {
   const result = findDefinitions(src);
   assert.deepEqual(result.triples, []);
   assert.equal(result.unresolved.length, 1);
-  assert.match(result.unresolved[0] ?? '', /^line 1: \$ /);
+  assert.match(result.unresolved[0]?.message ?? '', /^line 1: \$ /);
 });
 
 test('a variable source of $ goes to unresolved', () => {
@@ -216,7 +216,7 @@ test('a variable source of $ goes to unresolved', () => {
   const result = findDefinitions(src);
   assert.deepEqual(result.triples, []);
   assert.equal(result.unresolved.length, 1);
-  assert.match(result.unresolved[0] ?? '', /^line 4: /);
+  assert.match(result.unresolved[0]?.message ?? '', /^line 4: /);
 });
 
 test('a function parameter as the object goes to unresolved', () => {
@@ -257,14 +257,15 @@ test('calls of other functions are ignored', () => {
     triples: [],
     unresolved: [],
     requires: { modules: [], internals: ['function-uncurry-this'] },
+    internalObjects: [],
   });
 });
 
 function assertOneUnresolved(src: string, pattern: RegExp): void {
   const result = findDefinitions(src);
   assert.deepEqual(result.triples, []);
-  assert.equal(result.unresolved.length, 1, result.unresolved.join('\n'));
-  assert.match(result.unresolved[0] ?? '', pattern);
+  assert.equal(result.unresolved.length, 1, result.unresolved.map(item => item.message).join('\n'));
+  assert.match(result.unresolved[0]?.message ?? '', pattern);
 }
 
 test('a helper with a second declaration goes to unresolved', () => {
@@ -292,8 +293,14 @@ test('a helper called through call or apply goes to unresolved', () => {
     exportTypedArrayMethod.apply(null, ['at', function () {}]);`);
   assert.deepEqual(result.triples, []);
   assert.deepEqual(result.unresolved, [
-    'line 3: defineBuiltIn with a helper that is not a constant',
-    'line 4: exportTypedArrayMethod with a helper that is not a constant',
+    {
+      message: 'line 3: defineBuiltIn with a helper that is not a constant',
+      text: "defineBuiltIn.call(null, Array.prototype, 'at', function () {});",
+    },
+    {
+      message: 'line 4: exportTypedArrayMethod with a helper that is not a constant',
+      text: "exportTypedArrayMethod.apply(null, ['at', function () {}]);",
+    },
   ]);
 });
 
@@ -442,6 +449,7 @@ test('a local constructor that $ exports as a global stands for that global', ()
     ],
     unresolved: [],
     requires: { modules: [], internals: ['export', 'define-built-in', 'set-to-string-tag'] },
+    internalObjects: [],
   });
 });
 
@@ -465,8 +473,8 @@ test('both branches of a conditional export stand for the global', () => {
 /** One unresolved definition at line 4, next to the triples that the export of the source gives. */
 function assertUnresolvedAtLine4(src: string): void {
   const result = findDefinitions(src);
-  assert.equal(result.unresolved.length, 1, result.unresolved.join('\n'));
-  assert.match(result.unresolved[0] ?? '', /^line 4: defineBuiltIn with an object that is not a constant$/);
+  assert.equal(result.unresolved.length, 1, result.unresolved.map(item => item.message).join('\n'));
+  assert.match(result.unresolved[0]?.message ?? '', /^line 4: defineBuiltIn with an object that is not a constant$/);
 }
 
 test('a name that $ exports under two globals goes to unresolved', () => {
@@ -614,4 +622,63 @@ test('a parameter that also receives a value goes to unresolved', () => {
     defineBuiltIn(P, 'at', function () {});`,
     /^line 4: defineBuiltIn with an object that is not a constant$/,
   );
+});
+
+test('a multi-valued name whose values disagree goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var P = Array.prototype;
+    if (FLAG) P = String.prototype;
+    defineBuiltIn(P, 'at', function () {});`,
+    /^line 4: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+test('the guard on the left of && in an export is not the exported object', () => {
+  const src = `var $ = require('../internals/export');
+    var getBuiltIn = require('../internals/get-built-in');
+    var defineBuiltIn = require('../internals/define-built-in');
+    var NATIVE = getBuiltIn('Headers');
+    var W = function fetch() {};
+    defineBuiltIn(NATIVE, 'x', function () {});
+    defineBuiltIn(W, 'y', function () {});
+    $({ global: true }, { fetch: NATIVE && W });`;
+  assert.deepEqual(findDefinitions(src).triples, [
+    { kind: 'static', object: 'Headers', member: 'x' },
+    { kind: 'static', object: 'fetch', member: 'y' },
+    { kind: 'global', name: 'fetch' },
+  ]);
+});
+
+test('a parameter that shadows an exported name is not the global', () => {
+  const result = findDefinitions(`var $ = require('../internals/export');
+    var defineBuiltIn = require('../internals/define-built-in');
+    var C = function () {};
+    function patch(C) { defineBuiltIn(C.prototype, 'x', function () {}); }
+    $({ global: true }, { C: C });`);
+  assert.deepEqual(result.triples, [{ kind: 'global', name: 'C' }]);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    ['line 4: defineBuiltIn with an object that is not a constant'],
+  );
+});
+
+test('an unresolved call keeps the text of its line', () => {
+  const result = findDefinitions(`var defineWellKnownSymbol = require('../internals/well-known-symbol-define');
+    names.forEach(function (name) {
+      defineWellKnownSymbol(name);
+    });`);
+  assert.deepEqual(result.unresolved, [
+    {
+      message: 'line 3: defineWellKnownSymbol with a name that is not a constant',
+      text: 'defineWellKnownSymbol(name);',
+    },
+  ]);
+});
+
+test('the internal objects that resolve an object are listed', () => {
+  const src = `var defineBuiltIn = require('../internals/define-built-in');
+    var IteratorPrototype = require('../internals/iterators-core').IteratorPrototype;
+    defineBuiltIn(IteratorPrototype, 'x', function () {});`;
+  assert.deepEqual(findDefinitions(src).internalObjects, ['iterators-core.IteratorPrototype']);
 });

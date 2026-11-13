@@ -14,16 +14,20 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 function readText(file: string): string | undefined {
   try {
     return readFileSync(file, 'utf8');
-  } catch {
-    return undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined;
+    }
+    throw error;
   }
 }
 
 /**
- * `pnpm generate` writes `table.json` and `report.json`. With `--check` it compares them with a fresh run and fails on
- * a difference, so CI catches a table that lags behind the installed core-js or BCD.
+ * `pnpm generate` writes `table.json` and `report.json` into `root`. With `--check` it compares them with a fresh run
+ * and fails on a difference, so CI catches a table that lags behind the installed core-js or BCD. `root` is a parameter
+ * so that a test can check a directory of its own.
  */
-export function main(argv: readonly string[]): void {
+export function main(argv: readonly string[], root: string = ROOT): void {
   const check = argv.includes('--check');
   const bcd = require('@mdn/browser-compat-data') as { __meta: { version: string } };
   const coreJs = loadCoreJs();
@@ -68,11 +72,15 @@ export function main(argv: readonly string[]): void {
     ['report.json', formatJson(report)],
   ];
   for (const [name, content] of outputs) {
-    const file = path.join(ROOT, name);
+    const file = path.join(root, name);
     if (!check) {
       writeFileSync(file, content);
-    } else if (readText(file) !== content) {
-      console.error(`${name} is out of date: run pnpm generate and commit the result.`);
+      continue;
+    }
+    const current = readText(file);
+    if (current !== content) {
+      const state = current === undefined ? 'is missing' : 'is out of date';
+      console.error(`${name} ${state}: run pnpm generate and commit the result.`);
       process.exitCode = 1;
     }
   }

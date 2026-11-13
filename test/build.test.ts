@@ -12,7 +12,7 @@ const bcd = {
   ids: new Set(['javascript.builtins.Math.x', 'javascript.builtins.B', 'javascript.builtins.B.x', 'api.A']),
   version: '1.0.0',
 };
-const none = { notFeatures: {}, manual: {}, comments: {} };
+const none = { notFeatures: {}, manual: {}, comments: {}, internalObjects: {} };
 
 function problemsOf(action: () => unknown): readonly string[] {
   try {
@@ -146,12 +146,34 @@ test('a row unions modules of one id and drops own modules from dependencies', (
   });
 });
 
-test('features are sorted', () => {
-  assert.deepEqual(Object.keys(buildTable(rows, bcd, none).features), [
-    'api.A',
-    'javascript.builtins.B',
-    'javascript.builtins.B.x',
-  ]);
+test('features are sorted by code unit, not by locale', () => {
+  const coreJs = coreJsFixture({ ...internals, 'modules/es.x.js': `` }, { entries: { 'core-js/stable/x': ['es.x'] } });
+  const ids = { ids: new Set(['api.b', 'api.Z', 'api.a']), version: '1.0.0' };
+  const manual = { 'es.x': { ids: ['api.b', 'api.Z', 'api.a'], reason: 'test' } };
+  // `localeCompare` would give api.a, api.b, api.Z.
+  assert.deepEqual(Object.keys(buildTable(coreJs, ids, { ...none, manual }).features), ['api.Z', 'api.a', 'api.b']);
+});
+
+test('a comment that names an excluded triple is not a missed definition', () => {
+  const coreJs = coreJsFixture(
+    {
+      ...internals,
+      'modules/es.math.x.js': `${EXPORT}
+        // \`Math.y\` method
+        $({ target: 'Math', stat: true }, { x: function () {}, y: function () {} });`,
+    },
+    { entries: { 'core-js/stable/math/x': ['es.math.x'] } },
+  );
+  const manual = { 'es.math.x': { exclude: [{ kind: 'static', object: 'Math', member: 'y' } as const], reason: '' } };
+  assert.deepEqual(Object.keys(buildTable(coreJs, bcd, { ...none, manual }).features), ['javascript.builtins.Math.x']);
+});
+
+test('an internal object that resolves nothing fails', () => {
+  const internalObjects = { 'gone.Prototype': { object: 'Gone', prototype: true } };
+  assert.deepEqual(
+    problemsOf(() => buildTable(rows, bcd, { ...none, internalObjects })),
+    ['INTERNAL_OBJECTS entry gone.Prototype resolves no object of any module: remove it'],
+  );
 });
 
 test('features with keys of Object.prototype are own properties', () => {

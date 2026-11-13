@@ -1,7 +1,7 @@
 import { checkComments } from './comments.ts';
 import { analyzeDependencies, pickEntry } from './dependencies.ts';
 import { findId } from './ids.ts';
-import { COMMENT_EXCEPTIONS, MANUAL_PAIRS, NOT_FEATURES } from './lists.ts';
+import { COMMENT_EXCEPTIONS, INTERNAL_OBJECTS, MANUAL_PAIRS, NOT_FEATURES } from './lists.ts';
 import { readModules } from './modules.ts';
 import { GenerationError, type CoreJs, type FeatureRow, type Table } from './types.ts';
 
@@ -9,6 +9,8 @@ export interface Lists {
   notFeatures?: typeof NOT_FEATURES;
   manual?: typeof MANUAL_PAIRS;
   comments?: typeof COMMENT_EXCEPTIONS;
+  /** Only its keys: the parser always resolves through `INTERNAL_OBJECTS` itself. */
+  internalObjects?: typeof INTERNAL_OBJECTS;
 }
 
 export interface Bcd {
@@ -34,7 +36,12 @@ export function buildTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Table {
 export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Generation {
   const notFeatures = lists.notFeatures ?? NOT_FEATURES;
   const manual = lists.manual ?? MANUAL_PAIRS;
-  const { modules, problems } = readModules(coreJs, manual, notFeatures);
+  const { modules, problems, internalObjects } = readModules(coreJs, manual, notFeatures);
+  for (const key of Object.keys(lists.internalObjects ?? INTERNAL_OBJECTS)) {
+    if (!internalObjects.has(key)) {
+      problems.push(`INTERNAL_OBJECTS entry ${key} resolves no object of any module: remove it`);
+    }
+  }
   problems.push(...checkComments(coreJs, modules, lists.comments ?? COMMENT_EXCEPTIONS));
 
   for (const name of Object.keys(notFeatures)) {
@@ -51,7 +58,7 @@ export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Gene
     }
     const ids = new Set<string>();
     const pair = Object.hasOwn(manual, name) ? manual[name] : undefined;
-    if (pair !== undefined && 'ids' in pair) {
+    if (pair?.ids !== undefined) {
       for (const id of pair.ids) {
         if (bcd.ids.has(id)) {
           ids.add(id);
@@ -60,7 +67,7 @@ export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Gene
         }
       }
     }
-    if (pair === undefined || 'triples' in pair) {
+    if (pair?.ids === undefined) {
       for (const triple of info.triples) {
         const id = findId(triple, bcd.ids);
         if (id !== undefined) {

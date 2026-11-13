@@ -45,12 +45,21 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /**
- * `version_added` of the first support statement, as a plain version. BCD puts the current statement first. `true`,
- * `false`, `null` and `preview` say nothing comparable; `≤79` is read as `79`, the latest version that it allows.
+ * `version_added` of the first plain support statement, as a plain version. A statement with `flags`, `prefix` or
+ * `alternative_name` describes support that unchanged code does not get, so it does not count. `true`, `false`,
+ * `null` and `preview` say nothing comparable; `≤79` is read as `79`, the latest version that it allows.
  */
 function addedIn(support: unknown): string | undefined {
-  const statement: unknown = Array.isArray(support) ? support[0] : support;
-  if (typeof statement !== 'object' || statement === null) {
+  const statements: unknown[] = Array.isArray(support) ? support : [support];
+  const statement = statements.find(
+    item =>
+      typeof item === 'object' &&
+      item !== null &&
+      !Object.hasOwn(item, 'flags') &&
+      !Object.hasOwn(item, 'prefix') &&
+      !Object.hasOwn(item, 'alternative_name'),
+  );
+  if (statement === undefined) {
     return undefined;
   }
   const added = (statement as { version_added?: unknown }).version_added;

@@ -65,6 +65,52 @@ test('fetch and Request have no row: core-js only wraps the native ones', () => 
   assert.ok(!Object.hasOwn(table.features, 'api.Request'));
 });
 
+test('wrapper and patch modules do not own the feature that they wrap', () => {
+  const owners = (id: string): string[] | undefined => table.features[id]?.modules;
+  assert.deepEqual(owners('api.DOMException'), ['web.dom-exception.constructor']);
+  assert.deepEqual(owners('javascript.builtins.Symbol'), ['es.symbol']);
+  assert.deepEqual(owners('javascript.builtins.AggregateError'), ['es.aggregate-error']);
+  for (const method of [
+    'create',
+    'defineProperty',
+    'defineProperties',
+    'getOwnPropertyDescriptor',
+    'getOwnPropertyNames',
+  ]) {
+    assert.ok(!owners(`javascript.builtins.Object.${method}`)?.includes('es.symbol'), method);
+  }
+  assert.ok(!Object.hasOwn(table.features, 'javascript.builtins.Object.propertyIsEnumerable'));
+  assert.deepEqual(owners('api.URLSearchParams.delete'), ['web.url', 'web.url-search-params']);
+  assert.deepEqual(owners('api.URLSearchParams.delete.value_parameter'), ['web.url-search-params.delete']);
+  assert.deepEqual(owners('api.URLSearchParams.has.value_parameter'), ['web.url-search-params.has']);
+  assert.deepEqual(deps.get('web.atob'), ['web.dom-exception.constructor']);
+});
+
+test('every row with several own modules is a known case', () => {
+  const urlSearchParams = ['web.url', 'web.url-search-params'];
+  const expected: Record<string, string[]> = {
+    'api.URL.toJSON': ['web.url', 'web.url.to-json'],
+    'api.URLSearchParams.size': [...urlSearchParams, 'web.url-search-params.size'],
+    'javascript.builtins.Symbol.@@toPrimitive': ['es.symbol', 'es.symbol.to-primitive'],
+    'javascript.builtins.Symbol.description': ['es.symbol', 'es.symbol.description'],
+  };
+  for (const [id, row] of Object.entries(table.features)) {
+    if (row.modules.length < 2) {
+      continue;
+    }
+    if (id === 'javascript.builtins.Array.@@unscopables') {
+      assert.ok(
+        row.modules.every(module => module.startsWith('es.array.')),
+        id,
+      );
+    } else if (id.startsWith('api.URLSearchParams') && id !== 'api.URLSearchParams.size') {
+      assert.deepEqual(row.modules, urlSearchParams, id);
+    } else {
+      assert.deepEqual(row.modules, expected[id], id);
+    }
+  }
+});
+
 test('definitions that the parser now reads reach the table', () => {
   assert.deepEqual(table.features['api.URL.createObjectURL_static']?.modules, ['web.url']);
   assert.deepEqual(table.features['javascript.builtins.Uint8ClampedArray']?.modules, [

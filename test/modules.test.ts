@@ -67,22 +67,68 @@ test('esnext modules without an owner are ignored', () => {
   assert.equal(collectModules(coreJs, {}).size, 0);
 });
 
-test('a manual pair replaces the parsed triples', () => {
-  const coreJs = coreJsFixture({
-    'modules/es.a.js': `var $ = require('../internals/export'); $({ global: true }, { parsed: 1 });`,
-    'internals/export.js': ``,
-  });
-  const manual = { 'es.a': { triples: [{ kind: 'global', name: 'manual' } as const], reason: 'test' } };
-  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.triples, [{ kind: 'global', name: 'manual' }]);
+const pairs = coreJsFixture({
+  'modules/es.a.js': `var $ = require('../internals/export');
+var defineWellKnownSymbol = require('../internals/well-known-symbol-define');
+$({ global: true }, { parsed: 1, wrapper: 1 });
+names.forEach(function (name) {
+  defineWellKnownSymbol(name);
+});`,
+  'internals/export.js': ``,
+  'internals/well-known-symbol-define.js': ``,
+});
+const site = { file: 'modules/es.a.js', text: 'defineWellKnownSymbol(name);', reason: 'test' };
+const wrapper = { kind: 'global', name: 'wrapper' } as const;
+
+test('a manual pair excludes triples, adds triples and accepts unresolved sites', () => {
+  const manual = {
+    'es.a': { exclude: [wrapper], triples: [{ kind: 'global', name: 'manual' } as const], accept: [site], reason: '' },
+  };
+  const info = collectModules(pairs, manual).get('es.a');
+  assert.deepEqual(info?.triples, [
+    { kind: 'global', name: 'parsed' },
+    { kind: 'global', name: 'manual' },
+  ]);
+  assert.deepEqual(info?.excluded, [wrapper]);
 });
 
-test('a manual pair silences the unresolved definitions of its module', () => {
-  const coreJs = coreJsFixture({
-    'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
-    'internals/export.js': ``,
-  });
-  const manual = { 'es.a': { triples: [{ kind: 'global', name: 'manual' } as const], reason: 'test' } };
-  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.triples, [{ kind: 'global', name: 'manual' }]);
+test('an unresolved definition names its file, line and text', () => {
+  assert.deepEqual(
+    problemsOf(() => collectModules(pairs, {})),
+    [
+      'unresolved definition in es.a: modules/es.a.js line 5: defineWellKnownSymbol with a name that is not a constant: ' +
+        '`defineWellKnownSymbol(name);`',
+    ],
+  );
+});
+
+test('a stale exclusion fails', () => {
+  const manual = { 'es.a': { exclude: [{ kind: 'global', name: 'gone' } as const], accept: [site], reason: '' } };
+  assert.deepEqual(
+    problemsOf(() => collectModules(pairs, manual)),
+    ['stale manual pair for es.a: the excluded gone is no longer parsed'],
+  );
+});
+
+test('a manual triple that the parse already gives fails', () => {
+  const manual = { 'es.a': { triples: [{ kind: 'global', name: 'parsed' } as const], accept: [site], reason: '' } };
+  assert.deepEqual(
+    problemsOf(() => collectModules(pairs, manual)),
+    ['stale manual pair for es.a: the parse already gives parsed'],
+  );
+});
+
+test('an accepted site that no longer appears fails', () => {
+  const manual = { 'es.a': { accept: [site, { ...site, text: 'defineWellKnownSymbol(other);' }], reason: '' } };
+  assert.deepEqual(
+    problemsOf(() => collectModules(pairs, manual)),
+    ['stale manual pair for es.a: no unresolved definition at modules/es.a.js: `defineWellKnownSymbol(other);`'],
+  );
+});
+
+test('an accepted site of another file does not match', () => {
+  const manual = { 'es.a': { accept: [{ ...site, file: 'modules/es.b.js' }], reason: '' } };
+  assert.equal(problemsOf(() => collectModules(pairs, manual)).length, 2);
 });
 
 test('a manual pair with ids keeps the parsed triples', () => {
@@ -125,7 +171,10 @@ test('an unresolved definition in a submodule names the submodule file', () => {
   );
   assert.deepEqual(
     problemsOf(() => collectModules(coreJs, {})),
-    ['unresolved definition in es.a: modules/es.a.sub.js line 2: $ with options that are not an object literal'],
+    [
+      'unresolved definition in es.a: modules/es.a.sub.js line 2: $ with options that are not an object literal: ' +
+        '`$(options, {});`',
+    ],
   );
 });
 

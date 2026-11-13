@@ -4,9 +4,10 @@ import type { Triple } from './types.ts';
  * Objects that core-js builds inside `internals/` and that modules then extend. The parser cannot see what these
  * files export, so the list names the object. The key `<file>` is the export of `require('../internals/<file>')`;
  * the key `<file>.<property>` is one property of it, as in `.IteratorPrototype`. One file can export several objects,
- * so a property or a bare export that the list does not name is not an object.
+ * so a property or a bare export that the list does not name is not an object. An entry that no module uses is stale.
  */
 export const INTERNAL_OBJECTS: Readonly<Record<string, { object: string; prototype: boolean }>> = {
+  // The file finds %IteratorPrototype% through the native array iterator, or builds it.
   'iterators-core.IteratorPrototype': { object: 'Iterator', prototype: true },
   // The file exports `globalThis.Promise`: the native constructor that the promise modules patch.
   'promise-native-constructor': { object: 'Promise', prototype: false },
@@ -22,30 +23,66 @@ export const INTERNAL_OBJECTS: Readonly<Record<string, { object: string; prototy
 export const COMMENT_EXCEPTIONS: Readonly<Record<string, { path: string; reason: string }[]>> = {};
 
 /**
- * A module that the parser or the BCD lookup cannot pair. `triples` replace the parsed triples and go through the BCD
- * lookup as parsed ones do. `ids` name the BCD features of the module when the lookup cannot find them from the
- * triples: the parsed triples stay, because the comment check and the dependencies need what the module defines.
+ * Corrections to the parse of one module. Each field keeps the parse and changes one thing, so that a new core-js
+ * release that changes the module shows up as a stale entry instead of a silent copy. Every pair needs a reason.
  */
-export type ManualPair = { triples: Triple[]; reason: string } | { ids: string[]; reason: string };
+export interface ManualPair {
+  reason: string;
+  /**
+   * Parsed triples that do not polyfill a feature, such as a wrapper that core-js exports over a native global. They
+   * leave the module: no row, and no dependency on the module. A triple that the parse no longer gives is stale.
+   */
+  exclude?: Triple[];
+  /** Triples that the parse cannot see. A triple that the parse already gives is stale. */
+  triples?: Triple[];
+  /**
+   * Unresolved definitions that define nothing beyond `triples`, by the file and the trimmed text of the line where
+   * the call starts. A line number would change with every edit of the file. A site that no longer appears is stale.
+   */
+  accept?: { file: string; text: string; reason: string }[];
+  /**
+   * The BCD ids of the module, when the lookup cannot find them from its triples. They replace the lookup; the
+   * triples stay for the comment check and the dependencies. An id that BCD lacks is stale.
+   */
+  ids?: string[];
+}
 
-const WRAPS_FETCH =
-  '`web.url-search-params.constructor` exports `fetch` and `Request` as globals, but only as wrappers of the native ' +
-  'ones, so that they accept a polyfilled `URLSearchParams`. Without native `fetch` it defines neither, so the ' +
-  'parsed `fetch` and `Request` triples would pair the module with features that it does not polyfill. The list is ' +
-  'the parsed triples without those two.';
+const WRAPS_FETCH: ManualPair = {
+  exclude: [
+    { kind: 'global', name: 'fetch' },
+    { kind: 'global', name: 'Request' },
+  ],
+  reason:
+    '`web.url-search-params.constructor` exports `fetch` and `Request` only as wrappers of the native ones, so that ' +
+    'they accept a polyfilled `URLSearchParams`. Without native `fetch` it defines neither.',
+};
 
-/**
- * The unresolved definitions of a module with a pair stop counting. A module that leaves `data.json` and an id that
- * leaves BCD fail the generation: the entry is stale.
- */
+/** A module that a manual pair names must be a module of `data.json`; otherwise the entry is stale. */
 export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
+  'es.aggregate-error.cause': {
+    exclude: [{ kind: 'global', name: 'AggregateError' }],
+    reason:
+      'The module re-exports a wrapper of the existing `AggregateError` that accepts the `cause` option; without ' +
+      'native `AggregateError` it wraps nothing. BCD has no id for the option, so the module is also in NOT_FEATURES.',
+  },
   'es.error.cause': {
     // The WebAssembly errors also get `cause`, but BCD has no id for that.
     ids: ['javascript.builtins.Error.Error.options_cause_parameter', 'javascript.builtins.Error.cause'],
+    accept: [
+      {
+        file: 'modules/es.error.cause.js',
+        text: '$({ global: true, constructor: true, arity: 1, forced: FORCED }, O);',
+        reason: 'Exports the wrapper of an existing global error constructor; the ids describe it.',
+      },
+      {
+        file: 'modules/es.error.cause.js',
+        text: '$({ target: WEB_ASSEMBLY, stat: true, constructor: true, arity: 1, forced: FORCED }, O);',
+        reason: 'Exports the wrapper of an existing WebAssembly error constructor; BCD has no id for its `cause`.',
+      },
+    ],
     reason:
       'The module wraps the existing error constructors to accept the `cause` option. It fills the exported object ' +
-      'by a computed key inside helper functions, so the parser sees no keys, and the globals that it re-exports ' +
-      'are not new features.',
+      'by a computed key inside helper functions, and the globals that it re-exports are not new features.',
   },
   'es.function.has-instance': {
     triples: [{ kind: 'proto', object: 'Function', member: '@@hasInstance' }],
@@ -55,13 +92,17 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
   },
   'es.iterator.constructor': {
     triples: [
-      { kind: 'global', name: 'Iterator' },
       { kind: 'proto', object: 'Iterator', member: '@@toStringTag' },
       { kind: 'proto', object: 'Iterator', member: 'constructor' },
     ],
-    reason:
-      'The module defines the two accessors through a local function, and the key comes in as a parameter of that ' +
-      'function. The parser does not follow arguments into a function.',
+    accept: [
+      {
+        file: 'modules/es.iterator.constructor.js',
+        text: 'defineBuiltInAccessor(IteratorPrototype, key, {',
+        reason: 'The local function receives the key as a parameter; its two calls give the two triples.',
+      },
+    ],
+    reason: 'The module defines two accessors through a local function; the parser does not follow arguments into it.',
   },
   'es.object.define-getter': underscored('defineGetter'),
   'es.object.define-setter': underscored('defineSetter'),
@@ -69,29 +110,34 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
   'es.object.lookup-setter': underscored('lookupSetter'),
   'es.object.proto': underscored('proto'),
   'es.symbol': {
-    triples: [
-      { kind: 'global', name: 'Symbol' },
-      { kind: 'proto', object: 'Symbol', member: 'toString' },
-      { kind: 'proto', object: 'Symbol', member: 'description' },
-      { kind: 'proto', object: 'Symbol', member: '@@toPrimitive' },
-      { kind: 'proto', object: 'Symbol', member: '@@toStringTag' },
-      { kind: 'static', object: 'Symbol', member: 'for' },
-      { kind: 'static', object: 'Symbol', member: 'keyFor' },
-      { kind: 'static', object: 'Symbol', member: 'withoutSetter' },
-      { kind: 'static', object: 'Symbol', member: 'useSetter' },
-      { kind: 'static', object: 'Symbol', member: 'useSimple' },
+    exclude: [
       { kind: 'proto', object: 'Object', member: 'propertyIsEnumerable' },
-      { kind: 'static', object: 'Object', member: 'create' },
-      { kind: 'static', object: 'Object', member: 'defineProperty' },
-      { kind: 'static', object: 'Object', member: 'defineProperties' },
-      { kind: 'static', object: 'Object', member: 'getOwnPropertyDescriptor' },
-      { kind: 'static', object: 'Object', member: 'getOwnPropertyNames' },
-      { kind: 'static', object: 'Object', member: 'getOwnPropertySymbols' },
+      ...members('static', 'Object', [
+        'create',
+        'defineProperty',
+        'defineProperties',
+        'getOwnPropertyDescriptor',
+        'getOwnPropertyNames',
+      ]),
+    ],
+    accept: [
+      {
+        file: 'modules/es.symbol.constructor.js',
+        text: 'defineWellKnownSymbol(name);',
+        reason:
+          'A loop over the symbols that other modules created before; those symbols are features of their own ' +
+          'modules, such as `es.symbol.iterator`.',
+      },
     ],
     reason:
-      '`es.symbol.constructor` calls `defineWellKnownSymbol(name)` in a loop over the symbols that other modules ' +
-      'created before. Those symbols are features of their own modules, such as `es.symbol.iterator`. The list is ' +
-      'the triples that the parser reads from the other calls of the module and its submodules.',
+      'Without native `Symbol` the module replaces these `Object` methods so that they hide symbol keys. They are ' +
+      'not polyfills of the methods: their own modules are, and `es.symbol` would pull `Symbol` into their answers.',
+  },
+  'es.symbol.description': {
+    exclude: [{ kind: 'global', name: 'Symbol' }],
+    reason:
+      'The module re-exports a wrapper of the native `Symbol` that keeps the description; without native `Symbol` ' +
+      'it does nothing. `es.symbol` polyfills `Symbol`.',
   },
   'web.dom-collections.for-each': {
     ids: ['api.DOMTokenList.forEach', 'api.NodeList.forEach'],
@@ -111,10 +157,23 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
       'api.NodeList.keys',
       'api.NodeList.values',
     ],
+    accept: [
+      {
+        file: 'modules/web.dom-collections.iterator.js',
+        text: 'setToStringTag(CollectionPrototype, COLLECTION_NAME, true);',
+        reason: 'Sets `@@toStringTag` of each DOM collection; BCD has no id for these tags.',
+      },
+    ],
     reason:
       'The module copies the array iterator to every DOM collection of `internals/dom-iterables`, and `entries`, ' +
       '`keys`, `values` to the ones flagged as iterable, through `createNonEnumerableProperty` in a loop over their ' +
       'names. The ids are the collections and methods that BCD has.',
+  },
+  'web.dom-exception.stack': {
+    exclude: [{ kind: 'global', name: 'DOMException' }],
+    reason:
+      'The module re-exports a wrapper of `DOMException` that adds `stack`; `web.dom-exception.constructor` ' +
+      'polyfills `DOMException`. BCD has no id for `stack`, so the module is also in NOT_FEATURES.',
   },
   'web.immediate': {
     ids: ['api.Window.clearImmediate', 'api.Window.setImmediate'],
@@ -125,32 +184,10 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
     reason:
       'BCD describes `self` as a member of `Window` and `WorkerGlobalScope`, which the lookup for a global does not try.',
   },
-  'web.url': {
-    triples: [
-      { kind: 'global', name: 'URL' },
-      ...members('proto', 'URL', [
-        'href',
-        'origin',
-        'protocol',
-        'username',
-        'password',
-        'host',
-        'hostname',
-        'port',
-        'pathname',
-        'search',
-        'searchParams',
-        'hash',
-        'toJSON',
-        'toString',
-        '@@toStringTag',
-      ]),
-      ...members('static', 'URL', ['createObjectURL', 'revokeObjectURL']),
-      ...urlSearchParams(),
-    ],
-    reason: WRAPS_FETCH,
-  },
-  'web.url-search-params': { triples: urlSearchParams(), reason: WRAPS_FETCH },
+  'web.url': WRAPS_FETCH,
+  'web.url-search-params': WRAPS_FETCH,
+  'web.url-search-params.delete': valueParameter('delete'),
+  'web.url-search-params.has': valueParameter('has'),
 };
 
 function members(kind: 'static' | 'proto', object: string, names: readonly string[]): Triple[] {
@@ -165,28 +202,14 @@ function underscored(member: string): ManualPair {
   };
 }
 
-/** What `web.url-search-params.constructor` defines; `web.url` requires it too. */
-function urlSearchParams(): Triple[] {
-  return [
-    { kind: 'global', name: 'URLSearchParams' },
-    ...members('proto', 'URLSearchParams', [
-      'append',
-      'delete',
-      'get',
-      'getAll',
-      'has',
-      'set',
-      'sort',
-      'forEach',
-      'keys',
-      'values',
-      'entries',
-      '@@iterator',
-      'toString',
-      'size',
-      '@@toStringTag',
-    ]),
-  ];
+/** The module patches an existing method so that it takes the `value` argument; BCD has a sub-feature for that. */
+function valueParameter(method: string): ManualPair {
+  return {
+    ids: [`api.URLSearchParams.${method}.value_parameter`],
+    reason:
+      `The module patches the existing \`URLSearchParams.prototype.${method}\` to accept \`value\`; the method ` +
+      'itself comes from `web.url-search-params`.',
+  };
 }
 
 /**
@@ -195,8 +218,11 @@ function urlSearchParams(): Triple[] {
  * the entry is stale.
  */
 export const NOT_FEATURES: Readonly<Record<string, string>> = {
+  'es.aggregate-error.cause':
+    'The module adds the `cause` option to the existing `AggregateError`, and BCD has no id for the option.',
   'es.json.to-string-tag': 'The module defines only `JSON[@@toStringTag]`, and BCD has no id for it.',
   'es.math.to-string-tag': 'The module defines only `Math[@@toStringTag]`, and BCD has no id for it.',
+  'web.dom-exception.stack': 'The module adds `stack` to `DOMException`, and BCD has no id for it.',
   'web.dom-exception.to-string-tag':
     'The module defines only `DOMException.prototype[@@toStringTag]`, and BCD has no id for it.',
 };

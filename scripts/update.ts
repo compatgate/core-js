@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareVersions, type Discrepancy } from '../generator/report.ts';
+import { compareVersions, type Discrepancy, type Report } from '../generator/report.ts';
+import type { FeatureRow, Table } from '../generator/types.ts';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const REGISTRY = 'https://registry.npmjs.org';
@@ -31,14 +32,120 @@ export function newDiscrepancies(before: Discrepancy[], after: Discrepancy[]): D
   return after.filter(item => !known.has(key(item)));
 }
 
+/** The entries of `after` that `before` does not have, for the warning lists of `report.json`. */
+export function newWarnings(before: readonly string[], after: readonly string[]): string[] {
+  const known = new Set(before);
+  return after.filter(item => !known.has(item));
+}
+
+/** The warnings of `report.json` that the update added. */
+export interface Warnings {
+  freeIdentifiers: string[];
+  unresolvedReads: string[];
+}
+
+export interface TableChanges {
+  added: string[];
+  removed: string[];
+  /** Ids in both tables whose modules or dependencies differ. */
+  changed: string[];
+}
+
+const sameRow = (a: FeatureRow, b: FeatureRow): boolean =>
+  JSON.stringify([a.modules, a.dependencies]) === JSON.stringify([b.modules, b.dependencies]);
+
+/**
+ * The ids of the table that the update added, removed or changed. `table.json` is collapsed in the diff of a PR, so
+ * the description shows these instead. Each list keeps the order of the table.
+ */
+export function tableChanges(before: Table, after: Table): TableChanges {
+  const added: string[] = [];
+  const changed: string[] = [];
+  for (const [id, row] of Object.entries(after.features)) {
+    if (!Object.hasOwn(before.features, id)) {
+      added.push(id);
+    } else if (!sameRow(before.features[id]!, row)) {
+      changed.push(id);
+    }
+  }
+  const removed = Object.keys(before.features).filter(id => !Object.hasOwn(after.features, id));
+  return { added, removed, changed };
+}
+
 /** Plain text of fenced code needs a fence longer than any run of backticks inside it. */
 const FENCE = '`````';
 
-export function prBody(input: { updates: Update[]; added: Discrepancy[]; failure?: string }): string {
+const listCode = (names: readonly string[]): string =>
+  names.length === 0 ? 'none' : names.map(name => `\`${name}\``).join(', ');
+
+const describeRow = (row: FeatureRow): string =>
+  `modules ${listCode(row.modules)}; dependencies ${listCode(row.dependencies)}`;
+
+export function prBody(input: {
+  updates: Update[];
+  added: Discrepancy[];
+  warnings: Warnings;
+  table: { before: Table; after: Table };
+  failure?: string;
+}): string {
   const lines = ['Daily update of the data sources.', '', '## Updated packages', ''];
   for (const { name, from, to } of input.updates) {
     lines.push(`- \`${name}\`: ${from} -> ${to}`);
   }
+
+  const { before, after } = input.table;
+  const changes = tableChanges(before, after);
+  lines.push('', '## Changes of the table', '');
+  if (changes.added.length + changes.removed.length + changes.changed.length === 0) {
+    lines.push('The rows of `table.json` did not change.');
+  } else {
+    lines.push(
+      `${changes.added.length} ids added, ${changes.removed.length} removed, ${changes.changed.length} with other ` +
+        'modules or dependencies.',
+    );
+    if (changes.added.length > 0) {
+      lines.push('', '### Added', '');
+      for (const id of changes.added) {
+        lines.push(`- \`${id}\`: ${describeRow(after.features[id]!)}`);
+      }
+    }
+    if (changes.removed.length > 0) {
+      lines.push('', '### Removed', '');
+      for (const id of changes.removed) {
+        lines.push(`- \`${id}\`: ${describeRow(before.features[id]!)}`);
+      }
+    }
+    if (changes.changed.length > 0) {
+      lines.push('', '### Changed', '');
+      for (const id of changes.changed) {
+        lines.push(`- \`${id}\`: ${describeRow(before.features[id]!)} -> ${describeRow(after.features[id]!)}`);
+      }
+    }
+  }
+
+  lines.push('', '## New warnings of the dependency rule', '');
+  const { freeIdentifiers, unresolvedReads } = input.warnings;
+  if (freeIdentifiers.length + unresolvedReads.length === 0) {
+    lines.push('No new warnings.');
+  } else {
+    lines.push(
+      'The generator does not fail on these warnings, so decide on each one. A dependency that the rule misses lets a',
+      'project load a polyfill that does not work.',
+    );
+    if (freeIdentifiers.length > 0) {
+      lines.push('', '### Bare reads of a global that a module in the entry defines', '');
+      for (const warning of freeIdentifiers) {
+        lines.push(`- \`${warning}\``);
+      }
+    }
+    if (unresolvedReads.length > 0) {
+      lines.push('', '### Reads of a global with a name that the parser cannot compute', '');
+      for (const warning of unresolvedReads) {
+        lines.push(`- \`${warning}\``);
+      }
+    }
+  }
+
   lines.push('', '## New discrepancies between core-js and BCD', '');
   if (input.added.length === 0) {
     lines.push('No new discrepancies.');
@@ -118,15 +225,18 @@ export function readMinimumReleaseAge(workspaceYaml: string): number {
 
 /**
  * Whether the update changes what a consumer gets, so that merging it needs a new version. A failed install changes
- * nothing worth releasing. The `devDependencies` (`@compatgate/core`, BCD) reach consumers only through the table:
- * a version bump without a change of the table or `dependencies` would release the same package again.
+ * nothing worth releasing. A failed generator or test needs a fix first: a merge with the bump would release a new
+ * `core-js-compat` with the old table. The `devDependencies` (`@compatgate/core`, BCD) reach consumers only through
+ * the table: a version bump without a change of the table or `dependencies` would release the same package again.
  */
 export function shouldBumpVersion(input: {
   installed: boolean;
+  generated: boolean;
+  tested: boolean;
   tableChanged: boolean;
   dependenciesChanged: boolean;
 }): boolean {
-  return input.installed && (input.tableChanged || input.dependenciesChanged);
+  return input.installed && input.generated && input.tested && (input.tableChanged || input.dependenciesChanged);
 }
 
 async function fetchRegistry(name: string): Promise<Registry> {
@@ -155,21 +265,24 @@ function readJson<T>(file: string): T {
   return JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')) as T;
 }
 
+export type ReportLists = Pick<Report, 'discrepancies' | 'freeIdentifiers' | 'unresolvedReads'>;
+
 /**
- * The discrepancies of a report file. A missing file means a first run and gives none; a malformed file throws,
- * because an empty list would make every old discrepancy look new.
+ * The lists of a report file. A missing file means a first run and gives empty lists; a malformed file throws,
+ * because an empty list would make every old entry look new.
  */
-export function readDiscrepancies(file: string): Discrepancy[] {
+export function readReport(file: string): ReportLists {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return [];
+      return { discrepancies: [], freeIdentifiers: [], unresolvedReads: [] };
     }
     throw error;
   }
-  return (JSON.parse(text) as { discrepancies: Discrepancy[] }).discrepancies;
+  const { discrepancies, freeIdentifiers, unresolvedReads } = JSON.parse(text) as ReportLists;
+  return { discrepancies, freeIdentifiers, unresolvedReads };
 }
 
 function readText(file: string): string {
@@ -225,7 +338,7 @@ export async function main(): Promise<void> {
   }
 
   const reportFile = path.join(ROOT, 'report.json');
-  const before = readDiscrepancies(reportFile);
+  const before = readReport(reportFile);
   const tableBefore = readText('table.json');
   const failures: string[] = [];
   const record = (failure: string | undefined): boolean => {
@@ -244,22 +357,30 @@ export async function main(): Promise<void> {
         record(run('pnpm', ['add', ...(dev ? ['--save-dev'] : []), '--save-exact', ...specs(dev)])) && installed;
     }
   }
-  if (installed && record(run('pnpm', ['run', 'generate']))) {
-    record(run('pnpm', ['test']));
-  }
+  const generated = installed && record(run('pnpm', ['run', 'generate']));
+  const tested = generated && record(run('pnpm', ['test']));
+  const tableAfter = readText('table.json');
   // The version of `main`, then one patch: a rerun from the same `main` gives the same version.
   const bump = shouldBumpVersion({
     installed,
-    tableChanged: readText('table.json') !== tableBefore,
+    generated,
+    tested,
+    tableChanged: tableAfter !== tableBefore,
     dependenciesChanged: JSON.stringify(readJson<Manifest>('package.json').dependencies) !== dependenciesBefore,
   });
   if (bump) {
     record(run('npm', ['version', 'patch', '--no-git-tag-version', '--ignore-scripts']));
   }
 
+  const after = readReport(reportFile);
   const body = prBody({
     updates,
-    added: newDiscrepancies(before, readDiscrepancies(reportFile)),
+    added: newDiscrepancies(before.discrepancies, after.discrepancies),
+    warnings: {
+      freeIdentifiers: newWarnings(before.freeIdentifiers, after.freeIdentifiers),
+      unresolvedReads: newWarnings(before.unresolvedReads, after.unresolvedReads),
+    },
+    table: { before: JSON.parse(tableBefore) as Table, after: JSON.parse(tableAfter) as Table },
     ...(failures.length > 0 ? { failure: failures.join('\n\n') } : {}),
   });
   // Outside the working tree: the PR action commits every new file that it finds there.

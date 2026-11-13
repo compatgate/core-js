@@ -45,8 +45,30 @@ core-js that your project installs, as `3.x` or `3.x.y`.
 | `native`   | Every target supports the feature. No module is needed.                                                                    |
 | `none`     | core-js cannot polyfill the feature: the id is unknown, or `requires` names the core-js version that adds a needed module. |
 
-For `none` with `requires`, raise the core-js version of your project to that version. The check covers the modules
-that the feature depends on too, so you never load a polyfill that silently does nothing.
+A feature that every target supports is `native` whatever your core-js version is: no module has to load. For `none`
+with `requires`, raise the core-js version of your project to that version.
+
+The version check covers the modules that the targets need: the own modules of the feature and their dependencies. A
+dependency is a module that defines a global which the code of the feature reads through `getBuiltIn`, `globalThis` or
+the `target` of `$`, and which the core-js entry point of the feature includes. A read of a global by its bare name is
+not a dependency: the generator reports such reads as warnings, and the table can miss a dependency of this kind.
+
+Each result orders its own modules. A list merged from the results of several features needs the order of core-js
+again, which `core-js-compat/modules.json` gives:
+
+```js
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+// Every core-js module in the order of core-js. Install `core-js-compat` of the version that this package pins.
+const order = require('core-js-compat/modules.json');
+
+const wanted = new Set();
+for (const resolution of result.values()) {
+  if (resolution.status === 'polyfill') resolution.modules.forEach(name => wanted.add(name));
+}
+const modules = order.filter(name => wanted.has(name));
+```
 
 ## Where the ids come from
 
@@ -63,6 +85,10 @@ can be missing from the table when the snapshots differ. Then the result is `non
 This package pins one exact version of `core-js-compat`, and the table comes from the same version of `core-js`.
 Install that version of `core-js` in your project and pass it as `coreJsVersion`. With another version, the module
 names and the browser data of the table can disagree with the modules that your project has.
+
+A `coreJsVersion` newer than the pinned version is accepted. The answers still come from the table and the
+`core-js-compat` of this package, so they lack the modules that only the newer core-js has. Update this package after
+you update core-js.
 
 To read the pinned version:
 

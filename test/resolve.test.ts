@@ -35,8 +35,8 @@ test('ids named after Object.prototype keys are none', () => {
   }
 });
 
-// javascript.builtins.JSON.parse owns es.json.parse, which core-js added in 3.47 (modules-by-versions.json).
-// The row has no dependencies, so only the version of the own module matters.
+// javascript.builtins.JSON.parse owns es.json.parse, which core-js added in 3.47 (modules-by-versions.json), and Safari
+// 15.6 needs it. The row has no dependencies, so only the version of the own module matters.
 test('an old core-js gives none with requires', () => {
   assert.deepEqual(get('javascript.builtins.JSON.parse', 'safari 15.6', '3.46.0'), {
     status: 'none',
@@ -56,11 +56,35 @@ test('a dependency newer than core-js gives none', () => {
     coreJs: v,
     bcd: '0',
     features: {
-      fake: { entry: 'x', modules: ['es.array.to-sorted'], dependencies: ['es.iterator.constructor'] },
+      fake: { modules: ['es.array.to-sorted'], dependencies: ['es.iterator.constructor'] },
     },
   };
   const r = resolveWithTable(table, { features: ['fake'], targets: 'safari 15.6', coreJsVersion: '3.30.0' });
   assert.deepEqual(r.get('fake'), { status: 'none', requires: '3.39' });
+});
+
+// The modules of both features are newer than 3.20 (es.set.union.v2 is from 3.37, es.array.to-sorted from 3.28), but
+// Chrome 130 has both features: no module is needed, so the version of core-js does not matter.
+test('a native feature is native even when core-js lacks its modules', () => {
+  const r = resolvePolyfills({
+    features: ['javascript.builtins.Set.union', 'javascript.builtins.Array.toSorted'],
+    targets: 'chrome 130',
+    coreJsVersion: '3.20',
+  });
+  assert.deepEqual(r.get('javascript.builtins.Set.union'), { status: 'native' });
+  assert.deepEqual(r.get('javascript.builtins.Array.toSorted'), { status: 'native' });
+});
+
+// Chrome 130 needs web.structured-clone but has the iterator helpers, so the version of es.iterator.constructor (3.39)
+// does not count.
+test('a dependency that the targets do not need does not set requires', () => {
+  const table = {
+    coreJs: v,
+    bcd: '0',
+    features: { fake: { modules: ['web.structured-clone'], dependencies: ['es.iterator.constructor'] } },
+  };
+  const r = resolveWithTable(table, { features: ['fake'], targets: 'chrome 130', coreJsVersion: '3.30.0' });
+  assert.deepEqual(r.get('fake'), { status: 'polyfill', modules: ['web.structured-clone'] });
 });
 
 test('Iterator.map on Safari 15.6 includes the constructor first', () => {
@@ -92,6 +116,13 @@ test('a multi-owner feature lists only the own modules that targets need', () =>
   assert.deepEqual(get('javascript.builtins.Array.@@unscopables', 'chrome 100'), {
     status: 'polyfill',
     modules: ['es.array.to-reversed', 'es.array.to-sorted', 'es.array.to-spliced'],
+  });
+});
+
+test('URLSearchParams does not pull in the URL parser', () => {
+  assert.deepEqual(get('api.URLSearchParams.URLSearchParams', 'ie 11'), {
+    status: 'polyfill',
+    modules: ['web.url-search-params'],
   });
 });
 

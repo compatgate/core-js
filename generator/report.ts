@@ -13,6 +13,34 @@ export interface Report {
   coreJs: string;
   bcd: string;
   discrepancies: Discrepancy[];
+  /**
+   * The warnings of the dependency rule. They do not fail the generation, so the file keeps them where the daily
+   * update can compare them and show the new ones in its PR.
+   */
+  freeIdentifiers: string[];
+  unresolvedReads: string[];
+}
+
+/** `<` on strings compares UTF-16 code units, so the order does not depend on the locale. */
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The content of `report.json`. The warnings are sorted: the generator finds them in the order of `data.json`, which
+ * a new module would shift, and a sorted list gives a stable file.
+ */
+export function buildReport(
+  generation: { table: Table; freeIdentifiers: readonly string[]; unresolvedReads: readonly string[] },
+  coreJs: CoreJs,
+  bcd: object,
+): Report {
+  const { table } = generation;
+  return {
+    coreJs: table.coreJs,
+    bcd: table.bcd,
+    discrepancies: versionReport(table, coreJs, bcd),
+    freeIdentifiers: [...generation.freeIdentifiers].sort(compare),
+    unresolvedReads: [...generation.unresolvedReads].sort(compare),
+  };
 }
 
 /** Browser names of `core-js-compat` and of BCD for the same browser. */
@@ -103,7 +131,6 @@ export function versionReport(table: Table, coreJs: CoreJs, bcd: object): Discre
       }
     }
   }
-  const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   return result.sort(
     (a, b) => compare(a.feature, b.feature) || compare(a.module, b.module) || compare(a.browser, b.browser),
   );

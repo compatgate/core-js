@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { formatJson, generateTable } from './build.ts';
 import { bcdIds } from './ids.ts';
 import { loadCoreJs } from './load.ts';
-import { versionReport, type Report } from './report.ts';
+import { buildReport } from './report.ts';
 import { GenerationError } from './types.ts';
 
 const require = createRequire(import.meta.url);
@@ -48,7 +48,7 @@ export function main(argv: readonly string[], root: string = ROOT): void {
   }
 
   const { table, freeIdentifiers, unresolvedReads } = generation;
-  const report: Report = { coreJs: table.coreJs, bcd: table.bcd, discrepancies: versionReport(table, coreJs, bcd) };
+  const report = buildReport(generation, coreJs, bcd);
 
   if (freeIdentifiers.length > 0) {
     console.warn(`Bare reads of a global that a module in the entry defines (${freeIdentifiers.length}):`);
@@ -64,7 +64,7 @@ export function main(argv: readonly string[], root: string = ROOT): void {
   }
   console.log(
     `${Object.keys(table.features).length} features, ${report.discrepancies.length} version discrepancies ` +
-      'between core-js and BCD (see report.json).',
+      `between core-js and BCD, ${freeIdentifiers.length + unresolvedReads.length} warnings (see report.json).`,
   );
 
   const outputs: Array<[string, string]> = [

@@ -36,6 +36,8 @@ export interface ReadModules {
   problems: string[];
   /** Keys of `INTERNAL_OBJECTS` that some file used. */
   internalObjects: Set<string>;
+  /** Each submodule and the `data.json` modules that reach it, in the order of `data.json`. */
+  reachedBy: Map<string, string[]>;
 }
 
 interface Site {
@@ -52,7 +54,7 @@ export function readModules(
 ): ReadModules {
   const known = new Set(coreJs.modules);
   const problems: string[] = [];
-  const reached = new Set<string>();
+  const reachedBy = new Map<string, string[]>();
   const result = new Map<string, ModuleInfo>();
   const internalObjects = new Set<string>();
 
@@ -104,7 +106,12 @@ export function readModules(
       }
       for (const required of definitions.requires.modules) {
         if (!known.has(required)) {
-          reached.add(required);
+          const owners = reachedBy.get(required);
+          if (owners === undefined) {
+            reachedBy.set(required, [name]);
+          } else if (!owners.includes(name)) {
+            owners.push(name);
+          }
           next.push(path.join(coreJs.root, 'modules', `${required}.js`));
         }
       }
@@ -126,12 +133,12 @@ export function readModules(
 
   for (const file of readdirSync(path.join(coreJs.root, 'modules')).sort()) {
     const name = path.basename(file, '.js');
-    if (file.endsWith('.js') && /^(es|web)\./.test(name) && !known.has(name) && !reached.has(name)) {
-      problems.push(`subsystem module ${name} without owner: no module of data.json requires it`);
+    if (file.endsWith('.js') && /^(es|web)\./.test(name) && !known.has(name) && !reachedBy.has(name)) {
+      problems.push(`submodule ${name} without owner: no module of data.json requires it`);
     }
   }
 
-  return { modules: result, problems, internalObjects };
+  return { modules: result, problems, internalObjects, reachedBy };
 }
 
 /**

@@ -67,76 +67,6 @@
     },
     {
       "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "android",
-      "coreJs": "67",
-      "bcd": "113"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "chrome",
-      "coreJs": "67",
-      "bcd": "113"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "chrome-android",
-      "coreJs": "67",
-      "bcd": "113"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "edge",
-      "coreJs": "79",
-      "bcd": "113"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "firefox",
-      "coreJs": "57",
-      "bcd": "112"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "firefox-android",
-      "coreJs": "57",
-      "bcd": "112"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "ios",
-      "coreJs": "14.0",
-      "bcd": "17"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "opera",
-      "coreJs": "54",
-      "bcd": "99"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "safari",
-      "coreJs": "14.0",
-      "bcd": "17"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
-      "module": "web.url",
-      "browser": "samsung",
-      "coreJs": "9.0",
-      "bcd": "23.0"
-    },
-    {
-      "feature": "api.URLSearchParams.size",
       "module": "web.url-search-params",
       "browser": "android",
       "coreJs": "67",
@@ -982,5 +912,38 @@
       "coreJs": "3.0",
       "bcd": "4.4"
     }
+  ],
+  "freeIdentifiers": [
+    "web.structured-clone: reads Map by name; es.map defines it and is in core-js/stable/structured-clone",
+    "web.url-search-params.delete: reads URLSearchParams by name; web.url-search-params defines it and is in core-js/stable/url-search-params",
+    "web.url-search-params.has: reads URLSearchParams by name; web.url-search-params defines it and is in core-js/stable/url-search-params",
+    "web.url-search-params.size: reads URLSearchParams by name; web.url-search-params defines it and is in core-js/stable/url-search-params"
+  ],
+  "unresolvedReads": [
+    "internals/array-buffer-view-core.js line 112: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 125: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 133: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 140: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 152: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 159: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 176: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 177: globalThis[…] with a name that is not a constant",
+    "internals/array-buffer-view-core.js line 91: globalThis[…] with a name that is not a constant",
+    "internals/collection.js line 22: globalThis[…] with a name that is not a constant",
+    "internals/define-global-property.js line 11: globalThis[…] with a name that is not a constant",
+    "internals/iterator-define.js line 92: $ target with a name that is not a constant",
+    "internals/object-prototype-accessors-forced.js line 17: globalThis[…] with a name that is not a constant",
+    "internals/safe-get-built-in.js line 10: globalThis[…] with a name that is not a constant",
+    "internals/set-species.js line 10: get-built-in with a name that is not a constant",
+    "internals/typed-array-constructor.js line 118: globalThis[…] with a name that is not a constant",
+    "modules/es.promise.constructor.js line 117: globalThis[…] with a name that is not a constant",
+    "modules/web.dom-collections.for-each.js line 19: globalThis[…] with a name that is not a constant",
+    "modules/web.dom-collections.iterator.js line 34: globalThis[…] with a name that is not a constant",
+    "modules/web.structured-clone.js line 182: globalThis[…] with a name that is not a constant",
+    "modules/web.structured-clone.js line 222: get-built-in with a name that is not a constant",
+    "modules/web.structured-clone.js line 231: get-built-in with a name that is not a constant",
+    "modules/web.structured-clone.js line 337: globalThis[…] with a name that is not a constant",
+    "modules/web.structured-clone.js line 347: globalThis[…] with a name that is not a constant",
+    "modules/web.structured-clone.js line 357: globalThis[…] with a name that is not a constant"
   ]
 }

@@ -12,7 +12,7 @@ const bcd = {
   ids: new Set(['javascript.builtins.Math.x', 'javascript.builtins.B', 'javascript.builtins.B.x', 'api.A']),
   version: '1.0.0',
 };
-const none = { notFeatures: {}, manual: {}, comments: {}, internalObjects: {} };
+const none = { notFeatures: {}, manual: {}, comments: {}, internalObjects: {}, sharedSubmodules: {} };
 
 function problemsOf(action: () => unknown): readonly string[] {
   try {
@@ -48,7 +48,7 @@ test('a not-feature entry skips the module', () => {
     coreJs: '0.0.0',
     bcd: '1.0.0',
     features: {
-      'javascript.builtins.Math.x': { entry: 'core-js/stable/math/x', modules: ['es.math.x'], dependencies: [] },
+      'javascript.builtins.Math.x': { modules: ['es.math.x'], dependencies: [] },
     },
   });
 });
@@ -140,7 +140,6 @@ const rows = coreJsFixture(
 
 test('a row unions modules of one id and drops own modules from dependencies', () => {
   assert.deepEqual(buildTable(rows, bcd, none).features['javascript.builtins.B.x'], {
-    entry: 'core-js/stable/b',
     modules: ['es.b', 'es.c'],
     dependencies: ['es.a'],
   });
@@ -150,7 +149,7 @@ test('a global with a constructor entry gets a row for it with the same modules 
   const ids = { ids: new Set([...bcd.ids, 'api.A.A']), version: '1.0.0' };
   const table = buildTable(rows, ids, none);
   assert.deepEqual(table.features['api.A.A'], table.features['api.A']);
-  assert.deepEqual(table.features['api.A.A'], { entry: 'core-js/stable/a', modules: ['es.a'], dependencies: [] });
+  assert.deepEqual(table.features['api.A.A'], { modules: ['es.a'], dependencies: [] });
   // Without `api.B.B` in BCD the global `B` keeps one row.
   assert.ok(!Object.hasOwn(table.features, 'api.B.B'));
 });
@@ -182,6 +181,56 @@ test('an internal object that resolves nothing fails', () => {
   assert.deepEqual(
     problemsOf(() => buildTable(rows, bcd, { ...none, internalObjects })),
     ['INTERNAL_OBJECTS entry gone.Prototype resolves no object of any module: remove it'],
+  );
+});
+
+// Two modules of data.json reach one submodule, as `web.url` and `web.url-search-params` reach
+// `web.url-search-params.constructor`.
+const shared = coreJsFixture(
+  {
+    ...internals,
+    'modules/es.a.js': `require('../modules/es.shared'); ${EXPORT} $({ target: 'Math', stat: true }, { x: 1 });`,
+    'modules/es.b.js': `require('../modules/es.shared');`,
+    'modules/es.shared.js': `${EXPORT} $({ global: true }, { A: 1 });`,
+  },
+  { modules: ['es.a', 'es.b'], entries: { 'core-js/stable/a': ['es.a'], 'core-js/stable/b': ['es.b'] } },
+);
+const excludeA = { 'es.a': { exclude: [{ kind: 'global', name: 'A' } as const], reason: 'test' } };
+
+test('a submodule that several modules require fails without a list entry', () => {
+  assert.deepEqual(
+    problemsOf(() => buildTable(shared, bcd, { ...none, manual: excludeA })),
+    [
+      'submodule es.shared is required by es.a, es.b: keep its triples in one module, exclude them from the others ' +
+        'by a manual pair and add the submodule to SHARED_SUBMODULES',
+    ],
+  );
+});
+
+test('a listed shared submodule belongs to the module that keeps its triples', () => {
+  const table = buildTable(shared, bcd, { ...none, manual: excludeA, sharedSubmodules: { 'es.shared': 'test' } });
+  assert.deepEqual(table.features, {
+    'api.A': { modules: ['es.b'], dependencies: [] },
+    'javascript.builtins.Math.x': { modules: ['es.a'], dependencies: [] },
+  });
+});
+
+test('a shared submodule entry that one module or none requires is stale', () => {
+  assert.deepEqual(
+    problemsOf(() =>
+      buildTable(mathX, bcd, { ...none, notFeatures: { 'es.x': 'test' }, sharedSubmodules: { 'es.gone': 'test' } }),
+    ),
+    ['SHARED_SUBMODULES entry for es.gone, which no module requires: remove it'],
+  );
+  const one = coreJsFixture(
+    { ...internals, 'modules/es.a.js': `require('../modules/es.one');`, 'modules/es.one.js': `` },
+    { modules: ['es.a'] },
+  );
+  assert.deepEqual(
+    problemsOf(() =>
+      buildTable(one, bcd, { ...none, notFeatures: { 'es.a': 'test' }, sharedSubmodules: { 'es.one': 'test' } }),
+    ),
+    ['SHARED_SUBMODULES entry for es.one, which only es.a requires: remove it'],
   );
 });
 

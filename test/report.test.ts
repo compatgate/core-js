@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareVersions, versionReport } from '../generator/report.ts';
+import { buildReport, compareVersions, versionReport } from '../generator/report.ts';
 import type { CoreJs, Table } from '../generator/types.ts';
 
 function setup(coreJsTargets: Record<string, string>, support: Record<string, unknown>): [Table, CoreJs, object] {
@@ -8,7 +8,7 @@ function setup(coreJsTargets: Record<string, string>, support: Record<string, un
     coreJs: '0.0.0',
     bcd: '1.0.0',
     features: {
-      'javascript.builtins.Math.x': { entry: 'core-js/stable/math/x', modules: ['es.x'], dependencies: [] },
+      'javascript.builtins.Math.x': { modules: ['es.x'], dependencies: [] },
     },
   };
   const coreJs: CoreJs = {
@@ -77,8 +77,8 @@ test('the version report is sorted by feature, module and browser', () => {
     coreJs: '0.0.0',
     bcd: '1.0.0',
     features: {
-      'api.B': { entry: '', modules: ['es.b', 'es.a'], dependencies: [] },
-      'api.A': { entry: '', modules: ['es.a'], dependencies: [] },
+      'api.B': { modules: ['es.b', 'es.a'], dependencies: [] },
+      'api.A': { modules: ['es.a'], dependencies: [] },
     },
   };
   const coreJs: CoreJs = {
@@ -117,4 +117,20 @@ test('the version report takes the first statement without flags, prefix or alte
     versionReport(table, coreJs, bcd).map(item => `${item.browser} ${item.bcd}`),
     ['chrome 20', 'firefox 30', 'safari 40'],
   );
+});
+
+test('the report keeps the dependency warnings, sorted by code unit', () => {
+  const [table, coreJs, bcd] = setup({}, {});
+  const report = buildReport(
+    { table, freeIdentifiers: ['es.b: reads B', 'es.a: reads A'], unresolvedReads: ['modules/es.x.js line 2', 'Z'] },
+    coreJs,
+    bcd,
+  );
+  assert.deepEqual(report, {
+    coreJs: '0.0.0',
+    bcd: '1.0.0',
+    discrepancies: [],
+    freeIdentifiers: ['es.a: reads A', 'es.b: reads B'],
+    unresolvedReads: ['Z', 'modules/es.x.js line 2'],
+  });
 });

@@ -4,13 +4,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Discrepancy } from '../generator/report.ts';
+import type { Table } from '../generator/types.ts';
 import {
   newDiscrepancies,
   newestMatured,
+  newWarnings,
   prBody,
-  readDiscrepancies,
   readMinimumReleaseAge,
+  readReport,
   shouldBumpVersion,
+  tableChanges,
   type Registry,
 } from '../scripts/update.ts';
 
@@ -22,23 +25,66 @@ test('newDiscrepancies keeps only added entries', () => {
   assert.deepEqual(newDiscrepancies([a, b], [a]), []);
 });
 
-test('prBody names updates, new discrepancies and the failure', () => {
+test('newWarnings keeps only added entries', () => {
+  assert.deepEqual(newWarnings(['x', 'y'], ['y', 'z']), ['z']);
+  assert.deepEqual(newWarnings(['x'], []), []);
+});
+
+const tableOf = (features: Table['features']): Table => ({ coreJs: '3.51.0', bcd: '8.1.8', features });
+const tableBefore = tableOf({
+  'api.Gone': { modules: ['web.gone'], dependencies: [] },
+  'api.Kept': { modules: ['web.kept'], dependencies: [] },
+  'api.Moved': { modules: ['web.a'], dependencies: [] },
+  'api.Deps': { modules: ['es.x'], dependencies: ['es.y'] },
+});
+const tableAfter = tableOf({
+  'api.Deps': { modules: ['es.x'], dependencies: [] },
+  'api.Kept': { modules: ['web.kept'], dependencies: [] },
+  'api.Moved': { modules: ['web.b'], dependencies: [] },
+  'api.New': { modules: ['web.new'], dependencies: ['es.y'] },
+});
+
+test('tableChanges lists added and removed ids and ids with other modules or dependencies', () => {
+  assert.deepEqual(tableChanges(tableBefore, tableAfter), {
+    added: ['api.New'],
+    removed: ['api.Gone'],
+    changed: ['api.Deps', 'api.Moved'],
+  });
+  assert.deepEqual(tableChanges(tableBefore, tableBefore), { added: [], removed: [], changed: [] });
+});
+
+test('prBody names updates, table changes, new warnings, new discrepancies and the failure', () => {
   const body = prBody({
     updates: [{ name: 'core-js-compat', from: '3.51.0', to: '3.52.0' }],
     added: [b],
+    warnings: { freeIdentifiers: ['es.a: reads B by name'], unresolvedReads: ['modules/es.a.js line 3: unknown'] },
+    table: { before: tableBefore, after: tableAfter },
     failure: 'pnpm test failed: boom',
   });
   assert.match(body, /core-js-compat/);
   assert.match(body, /3\.51\.0/);
   assert.match(body, /3\.52\.0/);
+  assert.match(body, /1 ids added, 1 removed, 2 with other modules or dependencies/);
+  assert.match(body, /- `api\.New`: modules `web\.new`; dependencies `es\.y`/);
+  assert.match(body, /- `api\.Gone`: modules `web\.gone`; dependencies none/);
+  assert.match(body, /- `api\.Moved`: modules `web\.a`; dependencies none -> modules `web\.b`; dependencies none/);
+  assert.match(body, /- `es\.a: reads B by name`/);
+  assert.match(body, /- `modules\/es\.a\.js line 3: unknown`/);
   assert.match(body, /safari/);
   assert.match(body, /api\.B/);
   assert.match(body, /pnpm test failed: boom/);
 });
 
-test('prBody without a failure and discrepancies says so', () => {
-  const body = prBody({ updates: [{ name: 'core-js', from: '1.0.0', to: '1.0.1' }], added: [] });
+test('prBody without changes, warnings, discrepancies and a failure says so', () => {
+  const body = prBody({
+    updates: [{ name: 'core-js', from: '1.0.0', to: '1.0.1' }],
+    added: [],
+    warnings: { freeIdentifiers: [], unresolvedReads: [] },
+    table: { before: tableBefore, after: tableBefore },
+  });
   assert.doesNotMatch(body, /failed/i);
+  assert.match(body, /The rows of `table\.json` did not change/);
+  assert.match(body, /No new warnings/);
   assert.match(body, /No new discrepancies/);
 });
 
@@ -92,22 +138,28 @@ test('readMinimumReleaseAge reads minutes from the workspace file and defaults t
   assert.equal(readMinimumReleaseAge('minimumReleaseAge: 0\n'), 0);
 });
 
-test('readDiscrepancies gives none for a missing file and throws on a malformed one', () => {
+test('readReport gives empty lists for a missing file and throws on a malformed one', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'update-report-'));
   const file = path.join(dir, 'report.json');
-  assert.deepEqual(readDiscrepancies(file), []);
-  writeFileSync(file, JSON.stringify({ discrepancies: [a] }));
-  assert.deepEqual(readDiscrepancies(file), [a]);
+  assert.deepEqual(readReport(file), { discrepancies: [], freeIdentifiers: [], unresolvedReads: [] });
+  const lists = { discrepancies: [a], freeIdentifiers: ['x'], unresolvedReads: ['y'] };
+  writeFileSync(file, JSON.stringify({ coreJs: '3.51.0', bcd: '8.1.8', ...lists }));
+  assert.deepEqual(readReport(file), lists);
   writeFileSync(file, '{ not json');
-  assert.throws(() => readDiscrepancies(file), SyntaxError);
+  assert.throws(() => readReport(file), SyntaxError);
   // A directory is another error than a missing file.
-  assert.throws(() => readDiscrepancies(dir), /EISDIR/);
+  assert.throws(() => readReport(dir), /EISDIR/);
 });
 
-test('shouldBumpVersion needs an install and a change that reaches consumers', () => {
-  assert.equal(shouldBumpVersion({ installed: true, tableChanged: true, dependenciesChanged: false }), true);
-  assert.equal(shouldBumpVersion({ installed: true, tableChanged: false, dependenciesChanged: true }), true);
+test('shouldBumpVersion needs an install, a generation, passing tests and a change that reaches consumers', () => {
+  const ok = { installed: true, generated: true, tested: true };
+  assert.equal(shouldBumpVersion({ ...ok, tableChanged: true, dependenciesChanged: false }), true);
+  assert.equal(shouldBumpVersion({ ...ok, tableChanged: false, dependenciesChanged: true }), true);
   // A devDependency-only update (@compatgate/core) changes neither.
-  assert.equal(shouldBumpVersion({ installed: true, tableChanged: false, dependenciesChanged: false }), false);
-  assert.equal(shouldBumpVersion({ installed: false, tableChanged: true, dependenciesChanged: true }), false);
+  assert.equal(shouldBumpVersion({ ...ok, tableChanged: false, dependenciesChanged: false }), false);
+  const changed = { tableChanged: true, dependenciesChanged: true };
+  assert.equal(shouldBumpVersion({ ...ok, installed: false, ...changed }), false);
+  // A merge of a red PR with the bump would release the new core-js-compat with the old table.
+  assert.equal(shouldBumpVersion({ ...ok, generated: false, ...changed }), false);
+  assert.equal(shouldBumpVersion({ ...ok, tested: false, ...changed }), false);
 });

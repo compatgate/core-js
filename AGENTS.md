@@ -20,13 +20,15 @@ pnpm generate             # writes table.json and report.json
 
 ## Where to start
 
-| Path                 | What                                                                     |
-| -------------------- | ------------------------------------------------------------------------ |
-| `generator/types.ts` | `Triple`, `CoreJs`, `Entry`, `FeatureRow`, `Table`, `GenerationError`    |
-| `generator/load.ts`  | `loadCoreJs`: versions, modules of `data.json`, entry points             |
-| `generator/*.ts`     | Steps of the generator: definitions, comments, ids, dependencies, report |
-| `src`                | The published package: reads `table.json`, answers `resolvePolyfills`    |
-| `test/fixture.ts`    | `coreJsFixture`: a temporary directory with `modules/` and `internals/`  |
+| Path                 | What                                                                            |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `generator/types.ts` | `Triple`, `CoreJs`, `Entry`, `GenerationError`                                  |
+| `src/table.ts`       | `FeatureRow` and `Table`: the shape of `table.json`, which the generator writes |
+| `generator/load.ts`  | `loadCoreJs`: versions, modules of `data.json`, entry points                    |
+| `generator/lists.ts` | Manual decisions of the generator; each entry has a reason and fails when stale |
+| `generator/*.ts`     | Steps of the generator: definitions, comments, ids, dependencies, report        |
+| `src`                | The published package: reads `table.json`, answers `resolvePolyfills`           |
+| `test/fixture.ts`    | `coreJsFixture`: a temporary directory with `modules/` and `internals/`         |
 
 ## Code
 
@@ -47,7 +49,8 @@ pnpm generate             # writes table.json and report.json
 
 ## Generated files
 
-Do not edit `table.json` and `report.json` by hand: they come from `pnpm generate` only.
+Do not edit `table.json` and `report.json` by hand: they come from `pnpm generate` only. `report.json` keeps the
+version discrepancies and the warnings of the dependency rule, so that the daily update can show the new ones.
 
 ## Releases
 
@@ -64,8 +67,13 @@ Do not edit `table.json` and `report.json` by hand: they come from `pnpm generat
   created, so a ready PR stays ready.
 - The job `update` runs new third-party code and has no write rights. The job `pr` has them, runs no repository or
   dependency code, and takes the changed files from an artifact.
-- The script raises the patch only when the install worked and `table.json` or `dependencies` changed: a change of
-  `devDependencies` alone releases nothing.
+- The script raises the patch only when the install, the generator and the tests passed and `table.json` or
+  `dependencies` changed. A change of `devDependencies` alone releases nothing. A red PR has no bump, so its merge
+  cannot release a new `core-js-compat` with the old table.
+- The PR description lists the changed rows of the table, the new warnings of the dependency rule and the new version
+  discrepancies. `table.json` is collapsed in the diff, and the warnings do not fail the generator: read them there.
+- A fix for a failing update lands on `main` in a separate PR. Each run rebuilds the branch `update/dependencies` from
+  `main` and force-pushes it, so a commit pushed to that branch is lost.
 - The script installs, for each package, the newest stable version that is older than `minimumReleaseAge` of
   `pnpm-workspace.yaml`. pnpm refuses a younger version, so a newer one would fail the job every day.
 - A failed generator or test does not stop the script: the failure text goes into the PR description for a decision.
@@ -81,6 +89,8 @@ Do not edit `table.json` and `report.json` by hand: they come from `pnpm generat
 - The repository runs `.ts` files as they are, so workflows take Node from `.nvmrc` (24). `engines` stays
   `>=22.12.0`: it describes the built `dist` that consumers run.
 - A change of the workflows passes `actionlint` and `zizmor .github`.
+- CI packs the built package, installs the tarball into a temporary directory and calls `resolvePolyfills` from it
+  (`scripts/smoke.ts`). The check catches a file that `files` of `package.json` leaves out.
 
 ## Before you finish
 

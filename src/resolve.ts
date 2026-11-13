@@ -7,8 +7,16 @@ const compat = require('core-js-compat/compat.js') as typeof import('core-js-com
 const modulesByVersions = require('core-js-compat/modules-by-versions.json') as Record<string, readonly string[]>;
 
 export interface ResolveOptions {
+  /** Feature ids of `@mdn/browser-compat-data`. */
   features: readonly string[];
+  /** A browserslist query or an array of queries; it must not be empty. */
   targets: string | readonly string[];
+  /**
+   * The version of core-js that the project installs, as `3.x` or `3.x.y`. A module that the targets need and that
+   * this version lacks makes the answer `none` with `requires`. A version newer than the table of this package is
+   * accepted, but the answers still come from the table and the `core-js-compat` of this package: update the package
+   * after core-js to get the modules of the newer version.
+   */
   coreJsVersion: string;
 }
 
@@ -47,7 +55,7 @@ function validate(options: ResolveOptions): void {
   if (!validTargets)
     throw new TypeError('targets must be a non-empty string or a non-empty array of non-empty strings');
   const match = typeof options.coreJsVersion === 'string' ? VERSION.exec(options.coreJsVersion) : null;
-  // `compat()` throws a RangeError about its own supported range for other majors, so the check is made here.
+  // The module names of the table and the versions of `modules-by-versions.json` belong to core-js 3.
   if (match?.[1] !== '3') throw new TypeError('coreJsVersion must be a string like 3.x or 3.x.y');
 }
 
@@ -55,9 +63,11 @@ function validate(options: ResolveOptions): void {
 export function resolveWithTable(table: Table, options: ResolveOptions): Map<string, Resolution> {
   validate(options);
   const { features, targets, coreJsVersion } = options;
+  // No `version`: with it `compat()` drops the modules that the version lacks without a word, and a feature that needs
+  // one would look native. The version check below runs on the modules that the targets need.
   // One call without `modules`: core-js treats a string there as a prefix, so `es.map` would capture `es.map.group-by`.
   // The exact filter by the list keeps the order of `data.json` too.
-  const needed = new Set(compat({ targets: targets as string | string[], version: coreJsVersion }).list);
+  const needed = new Set(compat({ targets: targets as string | string[] }).list);
   const result = new Map<string, Resolution>();
 
   for (const id of features) {
@@ -67,28 +77,32 @@ export function resolveWithTable(table: Table, options: ResolveOptions): Map<str
       continue;
     }
     const row = table.features[id]!;
-    const all = [...row.modules, ...row.dependencies];
-    // `compat()` drops modules that the version lacks without a word, so the feature would look supported.
+    if (!row.modules.some(name => needed.has(name))) {
+      // Dependencies do not decide: without a need for the polyfill they are not needed either.
+      result.set(id, { status: 'native' });
+      continue;
+    }
+    const own = new Set([...row.modules, ...row.dependencies]);
+    const modules = [...needed].filter(name => own.has(name));
+    // A module that the targets do not need is not loaded, so its version does not matter. A needed dependency does:
+    // without it the polyfill loads and does not work.
     let requires: string | undefined;
-    for (const name of all) {
+    for (const name of modules) {
       const since = introducedIn.get(name);
       if (since !== undefined && compareVersions(since, coreJsVersion) > 0) {
         if (requires === undefined || compareVersions(since, requires) > 0) requires = since;
       }
     }
-    if (requires !== undefined) {
-      result.set(id, { status: 'none', requires });
-    } else if (!row.modules.some(name => needed.has(name))) {
-      // Dependencies do not decide: without a need for the polyfill they are not needed either.
-      result.set(id, { status: 'native' });
-    } else {
-      const own = new Set(all);
-      result.set(id, { status: 'polyfill', modules: [...needed].filter(name => own.has(name)) });
-    }
+    result.set(id, requires === undefined ? { status: 'polyfill', modules } : { status: 'none', requires });
   }
   return result;
 }
 
+/**
+ * For each feature id: whether the targets need a polyfill and which core-js modules provide it, in the order of
+ * core-js. Each answer orders its own modules; a list merged from several answers needs the order of
+ * `core-js-compat/modules.json` again.
+ */
 export function resolvePolyfills(options: ResolveOptions): Map<string, Resolution> {
   return resolveWithTable(readTable(), options);
 }

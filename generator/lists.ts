@@ -47,15 +47,14 @@ export interface ManualPair {
   ids?: string[];
 }
 
-const WRAPS_FETCH: ManualPair = {
-  exclude: [
-    { kind: 'global', name: 'fetch' },
-    { kind: 'global', name: 'Request' },
-  ],
-  reason:
-    '`web.url-search-params.constructor` exports `fetch` and `Request` only as wrappers of the native ones, so that ' +
-    'they accept a polyfilled `URLSearchParams`. Without native `fetch` it defines neither.',
-};
+const WRAPS_FETCH_REASON =
+  '`web.url-search-params.constructor` exports `fetch` and `Request` only as wrappers of the native ones, so that ' +
+  'they accept a polyfilled `URLSearchParams`. Without native `fetch` it defines neither.';
+
+const WRAPPED_FETCH: Triple[] = [
+  { kind: 'global', name: 'fetch' },
+  { kind: 'global', name: 'Request' },
+];
 
 /** A module that a manual pair names must be a module of `data.json`; otherwise the entry is stale. */
 export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
@@ -189,8 +188,36 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
       '`api.<interface>.X` for `Window` and the interfaces it inherits from WebIDL; the generator does not load ' +
       'that inheritance, so these ids are given by hand.',
   },
-  'web.url': WRAPS_FETCH,
-  'web.url-search-params': WRAPS_FETCH,
+  'web.url': {
+    exclude: [
+      ...WRAPPED_FETCH,
+      { kind: 'global', name: 'URLSearchParams' },
+      ...members('proto', 'URLSearchParams', [
+        'append',
+        'delete',
+        'get',
+        'getAll',
+        'has',
+        'set',
+        'sort',
+        'forEach',
+        'keys',
+        'values',
+        'entries',
+        '@@iterator',
+        'toString',
+        'size',
+        '@@toStringTag',
+      ]),
+    ],
+    reason:
+      `${WRAPS_FETCH_REASON} \`web.url\` reaches that file through \`web.url.constructor\`: ` +
+      '`URL.prototype.searchParams` needs the internal state of `URLSearchParams`. So the parse gives `web.url` every ' +
+      'triple of `URLSearchParams` too. ' +
+      '`web.url-search-params` owns them: with them `web.url` would join every row of `URLSearchParams` and pull the ' +
+      'URL parser into a project that needs only `URLSearchParams`.',
+  },
+  'web.url-search-params': { exclude: WRAPPED_FETCH, reason: WRAPS_FETCH_REASON },
   'web.url-search-params.delete': valueParameter('delete'),
   'web.url-search-params.has': valueParameter('has'),
 };
@@ -216,6 +243,18 @@ function valueParameter(method: string): ManualPair {
       'itself comes from `web.url-search-params`.',
   };
 }
+
+/**
+ * Submodules that more than one module of `data.json` requires. The parse gives the triples of a submodule to every
+ * module that reaches it, so each such module but the owner needs a manual pair that excludes them. A shared submodule
+ * without an entry fails the generation, and so does an entry for a submodule that one module or none reaches: the
+ * entry is stale. The key is the submodule, the value says which module owns it and why the others require it.
+ */
+export const SHARED_SUBMODULES: Readonly<Record<string, string>> = {
+  'web.url-search-params.constructor':
+    '`web.url-search-params` owns it. `web.url` requires it for the internal state of `URLSearchParams`, which ' +
+    '`URL.prototype.searchParams` needs, and excludes its triples.',
+};
 
 /**
  * Modules that polyfill no feature with a BCD id. The generation skips them: they get no row, and their unresolved

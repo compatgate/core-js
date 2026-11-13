@@ -40,7 +40,6 @@ test('dependencies on current core-js', () => {
 
 test('the table row of Iterator.map', () => {
   assert.deepEqual(table.features['javascript.builtins.Iterator.map'], {
-    entry: 'core-js/stable/iterator/map',
     modules: ['es.iterator.map'],
     dependencies: ['es.iterator.constructor'],
   });
@@ -80,17 +79,32 @@ test('wrapper and patch modules do not own the feature that they wrap', () => {
     assert.ok(!owners(`javascript.builtins.Object.${method}`)?.includes('es.symbol'), method);
   }
   assert.ok(!Object.hasOwn(table.features, 'javascript.builtins.Object.propertyIsEnumerable'));
-  assert.deepEqual(owners('api.URLSearchParams.delete'), ['web.url', 'web.url-search-params']);
+  assert.deepEqual(owners('api.URLSearchParams.delete'), ['web.url-search-params']);
   assert.deepEqual(owners('api.URLSearchParams.delete.value_parameter'), ['web.url-search-params.delete']);
   assert.deepEqual(owners('api.URLSearchParams.has.value_parameter'), ['web.url-search-params.has']);
   assert.deepEqual(deps.get('web.atob'), ['web.dom-exception.constructor']);
 });
 
+// `web.url` requires the submodule of `URLSearchParams` for `URL.prototype.searchParams`. If `web.url` owned these rows,
+// a project that needs only `URLSearchParams` would load the URL parser.
+test('URLSearchParams rows belong to web.url-search-params, not web.url', () => {
+  const rows = Object.entries(table.features).filter(
+    ([id]) => id === 'api.URLSearchParams' || id.startsWith('api.URLSearchParams.'),
+  );
+  assert.ok(rows.length >= 16);
+  for (const [id, row] of rows) {
+    assert.ok(!row.modules.includes('web.url'), id);
+    assert.ok(!row.dependencies.includes('web.url'), id);
+  }
+  for (const id of ['api.URLSearchParams', 'api.URLSearchParams.URLSearchParams', 'api.URLSearchParams.get']) {
+    assert.deepEqual(table.features[id]?.modules, ['web.url-search-params'], id);
+  }
+});
+
 test('every row with several own modules is a known case', () => {
-  const urlSearchParams = ['web.url', 'web.url-search-params'];
   const expected: Record<string, string[]> = {
     'api.URL.toJSON': ['web.url', 'web.url.to-json'],
-    'api.URLSearchParams.size': [...urlSearchParams, 'web.url-search-params.size'],
+    'api.URLSearchParams.size': ['web.url-search-params', 'web.url-search-params.size'],
     'javascript.builtins.Symbol.@@toPrimitive': ['es.symbol', 'es.symbol.to-primitive'],
     'javascript.builtins.Symbol.description': ['es.symbol', 'es.symbol.description'],
   };
@@ -103,8 +117,6 @@ test('every row with several own modules is a known case', () => {
         row.modules.every(module => module.startsWith('es.array.')),
         id,
       );
-    } else if (id.startsWith('api.URLSearchParams') && id !== 'api.URLSearchParams.size') {
-      assert.deepEqual(row.modules, urlSearchParams, id);
     } else {
       assert.deepEqual(row.modules, expected[id], id);
     }

@@ -13,15 +13,14 @@ concurrency:
   group: update
   cancel-in-progress: false
 
+# The job `update` installs and runs freshly published third-party code (a native binary of `@compatgate/core`, new
+# `core-js` sources), so it holds no write rights. The job `pr` holds them and runs no code of the repository or of a
+# dependency: it copies five files and opens the PR.
 jobs:
   update:
     name: Dependencies and table
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      # create-pull-request pushes the branch of the PR and opens it.
-      contents: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,20 +35,55 @@ jobs:
       - id: update
         run: node scripts/update.ts >> "$GITHUB_OUTPUT"
       - if: steps.update.outputs.updated == 'true'
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        env:
+          BODY_PATH: ${{ steps.update.outputs.body-path }}
+        run: |
+          mkdir update-output
+          cp package.json pnpm-lock.yaml table.json report.json update-output/
+          cp "$BODY_PATH" update-output/pr-body.md
+      - if: steps.update.outputs.updated == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update
+          path: update-output
+          if-no-files-found: error
+    outputs:
+      updated: ${{ steps.update.outputs.updated }}
+
+  pr:
+    name: Pull request
+    needs: update
+    if: needs.update.outputs.updated == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # create-pull-request pushes the branch of the PR and opens it.
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update
+          path: update-output
+      # Copies only: the files are data, and the PR action commits only `add-paths`.
+      - run: cp update-output/package.json update-output/pnpm-lock.yaml update-output/table.json update-output/report.json .
+      - uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
         with:
           branch: update/dependencies
           title: 'chore: update dependencies'
           commit-message: 'chore: update dependencies'
-          body-path: ${{ steps.update.outputs.body-path }}
-          # Only the files that the update changes: nothing else of the working tree reaches the PR.
+          body-path: update-output/pr-body.md
           add-paths: |
             package.json
             pnpm-lock.yaml
             table.json
             report.json
-          # A PR of GITHUB_TOKEN starts no workflow. A draft waits for the owner: "Ready for review" starts CI, and
-          # an update of the PR makes it a draft again.
-          draft: always-true
+          # A PR of GITHUB_TOKEN starts no workflow. `true` makes the PR a draft only when it is created (`always-true`
+          # would make it a draft again on every daily update): the owner marks it ready, and `ready_for_review`
+          # starts CI.
+          draft: true
           # GitHub signs the commits of github-actions[bot], as the ruleset of `main` requires.
           sign-commits: true

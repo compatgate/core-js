@@ -11,6 +11,11 @@ const REGISTRY = 'https://registry.npmjs.org';
 const DEFAULT_RELEASE_AGE_MINUTES = 1440;
 const STABLE_VERSION = /^\d+\.\d+\.\d+$/;
 
+interface Manifest {
+  dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
+}
+
 export interface Update {
   name: string;
   from: string;
@@ -61,20 +66,37 @@ export function prBody(input: { updates: Update[]; added: Discrepancy[]; failure
   return lines.join('\n');
 }
 
+/** The parts of a registry document that the choice needs: `time` and the names of `versions`. */
+export interface Registry {
+  time: Record<string, string>;
+  versions: readonly string[];
+}
+
+/** Whether `version` is published and at least `minAgeMinutes` old. */
+export function isMatured(registry: Registry, version: string, now: number, minAgeMinutes: number): boolean {
+  const published = registry.time[version];
+  return (
+    published !== undefined &&
+    registry.versions.includes(version) &&
+    now - Date.parse(published) >= minAgeMinutes * 60_000
+  );
+}
+
 /**
- * The newest stable version of `time` (the `time` field of the registry document) that is at least `minAgeMinutes`
- * old, and that `accept` allows. pnpm refuses a younger version, so a younger one would fail the job every day.
+ * The newest stable version that is at least `minAgeMinutes` old, and that `accept` allows. pnpm refuses a younger
+ * version, so a younger one would fail the job every day. `time` keeps unpublished versions, so a version must be in
+ * `versions` too: pnpm cannot install one that the registry no longer serves.
  */
 export function newestMatured(
-  time: Record<string, string>,
+  registry: Registry,
   now: number,
   minAgeMinutes: number,
   accept: (version: string) => boolean = () => true,
 ): string | undefined {
   let best: string | undefined;
-  for (const [version, published] of Object.entries(time)) {
-    // `created` and `modified` sit in the same object; prereleases are not an update for a pinned stable version.
-    if (!STABLE_VERSION.test(version) || now - Date.parse(published) < minAgeMinutes * 60_000 || !accept(version)) {
+  for (const version of registry.versions) {
+    // Prereleases are not an update for a pinned stable version.
+    if (!STABLE_VERSION.test(version) || !isMatured(registry, version, now, minAgeMinutes) || !accept(version)) {
       continue;
     }
     if (best === undefined || compareVersions(version, best) > 0) {
@@ -94,12 +116,26 @@ export function readMinimumReleaseAge(workspaceYaml: string): number {
   return match?.[1] === undefined ? DEFAULT_RELEASE_AGE_MINUTES : Number(match[1]);
 }
 
-async function publishTimes(name: string): Promise<Record<string, string>> {
+/**
+ * Whether the update changes what a consumer gets, so that merging it needs a new version. A failed install changes
+ * nothing worth releasing. The `devDependencies` (`@compatgate/core`, BCD) reach consumers only through the table:
+ * a version bump without a change of the table or `dependencies` would release the same package again.
+ */
+export function shouldBumpVersion(input: {
+  installed: boolean;
+  tableChanged: boolean;
+  dependenciesChanged: boolean;
+}): boolean {
+  return input.installed && (input.tableChanged || input.dependenciesChanged);
+}
+
+async function fetchRegistry(name: string): Promise<Registry> {
   const response = await fetch(`${REGISTRY}/${name.replace('/', '%2F')}`);
   if (!response.ok) {
     throw new Error(`The registry answered ${response.status} for ${name}`);
   }
-  return ((await response.json()) as { time: Record<string, string> }).time;
+  const document = (await response.json()) as { time: Record<string, string>; versions: Record<string, unknown> };
+  return { time: document.time, versions: Object.keys(document.versions) };
 }
 
 /** Runs a command; returns its failure text, or `undefined` on success. */
@@ -119,12 +155,25 @@ function readJson<T>(file: string): T {
   return JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')) as T;
 }
 
-function readDiscrepancies(): Discrepancy[] {
+/**
+ * The discrepancies of a report file. A missing file means a first run and gives none; a malformed file throws,
+ * because an empty list would make every old discrepancy look new.
+ */
+export function readDiscrepancies(file: string): Discrepancy[] {
+  let text: string;
   try {
-    return readJson<{ discrepancies: Discrepancy[] }>('report.json').discrepancies;
-  } catch {
-    return [];
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return [];
+    }
+    throw error;
   }
+  return (JSON.parse(text) as { discrepancies: Discrepancy[] }).discrepancies;
+}
+
+function readText(file: string): string {
+  return readFileSync(path.join(ROOT, file), 'utf8');
 }
 
 const exact = (range: string): string => range.replace(/^[\^~]/, '');
@@ -134,17 +183,16 @@ const exact = (range: string): string => range.replace(/^[\^~]/, '');
  * for `$GITHUB_OUTPUT`. A failed step does not stop the script: its text goes into the description.
  */
 export async function main(): Promise<void> {
-  const manifest = readJson<{ dependencies: Record<string, string>; devDependencies: Record<string, string> }>(
-    'package.json',
-  );
+  const manifest = readJson<Manifest>('package.json');
+  const dependenciesBefore = JSON.stringify(manifest.dependencies);
   const age = readMinimumReleaseAge(readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8'));
   const now = Date.now();
 
   const [compatTime, coreJsTime, bcdTime, coreTime] = await Promise.all([
-    publishTimes('core-js-compat'),
-    publishTimes('core-js'),
-    publishTimes('@mdn/browser-compat-data'),
-    publishTimes('@compatgate/core'),
+    fetchRegistry('core-js-compat'),
+    fetchRegistry('core-js'),
+    fetchRegistry('@mdn/browser-compat-data'),
+    fetchRegistry('@compatgate/core'),
   ]);
 
   const current = { ...manifest.dependencies, ...manifest.devDependencies };
@@ -153,12 +201,7 @@ export async function main(): Promise<void> {
     {
       name: 'core-js-compat',
       dev: false,
-      to: newestMatured(
-        compatTime,
-        now,
-        age,
-        version => coreJsTime[version] !== undefined && now - Date.parse(coreJsTime[version]) >= age * 60_000,
-      ),
+      to: newestMatured(compatTime, now, age, version => isMatured(coreJsTime, version, now, age)),
     },
     { name: '@mdn/browser-compat-data', dev: true, to: newestMatured(bcdTime, now, age) },
     { name: '@compatgate/core', dev: true, to: newestMatured(coreTime, now, age) },
@@ -181,7 +224,9 @@ export async function main(): Promise<void> {
     return;
   }
 
-  const before = readDiscrepancies();
+  const reportFile = path.join(ROOT, 'report.json');
+  const before = readDiscrepancies(reportFile);
+  const tableBefore = readText('table.json');
   const failures: string[] = [];
   const record = (failure: string | undefined): boolean => {
     if (failure !== undefined) {
@@ -203,11 +248,18 @@ export async function main(): Promise<void> {
     record(run('pnpm', ['test']));
   }
   // The version of `main`, then one patch: a rerun from the same `main` gives the same version.
-  record(run('npm', ['version', 'patch', '--no-git-tag-version', '--ignore-scripts']));
+  const bump = shouldBumpVersion({
+    installed,
+    tableChanged: readText('table.json') !== tableBefore,
+    dependenciesChanged: JSON.stringify(readJson<Manifest>('package.json').dependencies) !== dependenciesBefore,
+  });
+  if (bump) {
+    record(run('npm', ['version', 'patch', '--no-git-tag-version', '--ignore-scripts']));
+  }
 
   const body = prBody({
     updates,
-    added: newDiscrepancies(before, readDiscrepancies()),
+    added: newDiscrepancies(before, readDiscrepancies(reportFile)),
     ...(failures.length > 0 ? { failure: failures.join('\n\n') } : {}),
   });
   // Outside the working tree: the PR action commits every new file that it finds there.

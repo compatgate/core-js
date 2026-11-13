@@ -60,7 +60,12 @@ Do not edit `table.json` and `report.json` by hand: they come from `pnpm generat
 ## Daily update
 
 - `update.yml` runs `scripts/update.ts` once a day and opens or refreshes the draft PR `update/dependencies`.
-  A PR of `GITHUB_TOKEN` starts no CI: mark it ready for review to run the checks.
+  A PR of `GITHUB_TOKEN` starts no CI: mark it ready for review to run the checks. The PR is a draft only when
+  created, so a ready PR stays ready.
+- The job `update` runs new third-party code and has no write rights. The job `pr` has them, runs no repository or
+  dependency code, and takes the changed files from an artifact.
+- The script raises the patch only when the install worked and `table.json` or `dependencies` changed: a change of
+  `devDependencies` alone releases nothing.
 - The script installs, for each package, the newest stable version that is older than `minimumReleaseAge` of
   `pnpm-workspace.yaml`. pnpm refuses a younger version, so a newer one would fail the job every day.
 - A failed generator or test does not stop the script: the failure text goes into the PR description for a decision.

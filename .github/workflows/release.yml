@@ -22,6 +22,7 @@ jobs:
     outputs:
       publish: ${{ steps.state.outputs.publish }}
       version: ${{ steps.state.outputs.version }}
+      release_missing: ${{ steps.release.outputs.release_missing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +32,19 @@ jobs:
           node-version-file: .nvmrc
       - id: state
         run: node scripts/release.ts >> "$GITHUB_OUTPUT"
+      # A rerun after a failed `release` job, or after a publish that reached npm but reported a failure, finds the
+      # version on npm and no GitHub Release: the job `release` then creates it.
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ steps.state.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" --repo "$REPOSITORY" > /dev/null 2>&1; then
+            echo release_missing=false
+          else
+            echo release_missing=true
+          fi >> "$GITHUB_OUTPUT"
 
   pack:
     name: Build and pack
@@ -83,12 +97,30 @@ jobs:
         with:
           name: release
           path: .release
+      # Only the version in `main` is released: a rerun of an old run must not publish an old version over a newer
+      # one and move the npm tag `latest` back.
+      - name: Check that main is at the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ needs.state.outputs.version }}
+        run: |
+          main=$(gh api "repos/$REPOSITORY/contents/package.json?ref=main" --jq .content | base64 -d | jq -r .version)
+          if [ "$main" != "$VERSION" ]; then
+            echo "::error::main is at $main, this run releases $VERSION"
+            exit 1
+          fi
       # `--ignore-scripts` keeps `prepublishOnly`, which blocks a publish from a machine, out of this one.
       - run: npm publish .release/*.tgz --provenance --access public --ignore-scripts
 
   release:
     name: GitHub Release
     needs: [state, publish]
+    # Runs when the version is on npm and has no Release yet: after a publish of this run, or with `publish` skipped
+    # because an earlier run published. `always()` lets it run past the skipped jobs.
+    if: >-
+      always() && needs.state.outputs.release_missing == 'true'
+      && (needs.publish.result == 'success' || needs.state.outputs.publish == 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

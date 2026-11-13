@@ -28,9 +28,9 @@ const result = resolvePolyfills({
   coreJsVersion: '3.51.0',
 });
 
-result.get('javascript.builtins.Array.toSorted');
+console.log(result.get('javascript.builtins.Array.toSorted'));
 // { status: 'polyfill', modules: ['es.array.to-sorted'] }
-result.get('javascript.builtins.Nope.nope');
+console.log(result.get('javascript.builtins.Nope.nope'));
 // { status: 'none' }
 ```
 
@@ -54,11 +54,21 @@ A feature id is a key of BCD, such as `javascript.builtins.Array.toSorted` or `a
 [`@compatgate/core`](https://github.com/compatgate/compatgate) reports such an id in the `feature` of each finding
 that it makes in your code. Pass those ids to `resolvePolyfills`.
 
+`@compatgate/core` ships its own snapshot of BCD, and this package a table built from another one. An id from a finding
+can be missing from the table when the snapshots differ. Then the result is `none` without `requires`: treat it as
+"core-js has no module for this id", not as an error.
+
 ## One core-js version
 
 This package pins one exact version of `core-js-compat`, and the table comes from the same version of `core-js`.
 Install that version of `core-js` in your project and pass it as `coreJsVersion`. With another version, the module
 names and the browser data of the table can disagree with the modules that your project has.
+
+To read the pinned version:
+
+```sh
+node -p "require('@compatgate/core-js/package.json').dependencies['core-js-compat']"
+```
 
 ## License
 

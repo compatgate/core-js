@@ -145,6 +145,31 @@ test('a row unions modules of one id and drops own modules from dependencies', (
   });
 });
 
+test('the dependencies of a row follow the order of data.json, not the order of its modules', () => {
+  const coreJs = coreJsFixture(
+    {
+      ...internals,
+      'modules/es.d1.js': `${EXPORT} $({ global: true }, { D1: function () {} });`,
+      'modules/es.d2.js': `${EXPORT} $({ global: true }, { D2: function () {} });`,
+      'modules/es.p.js': `${EXPORT} ${GET_BUILT_IN} getBuiltIn('D2'); $({ target: 'B', proto: true }, { x: 1 });`,
+      'modules/es.q.js': `${EXPORT} ${GET_BUILT_IN} getBuiltIn('D1'); $({ target: 'B', proto: true }, { x: 1 });`,
+    },
+    {
+      entries: {
+        'core-js/stable/d1': ['es.d1'],
+        'core-js/stable/d2': ['es.d2'],
+        'core-js/stable/p': ['es.d2', 'es.p'],
+        'core-js/stable/q': ['es.d1', 'es.q'],
+      },
+    },
+  );
+  const ids = { ids: new Set(['api.D1', 'api.D2', 'javascript.builtins.B.x']), version: '1.0.0' };
+  assert.deepEqual(buildTable(coreJs, ids, none).features['javascript.builtins.B.x'], {
+    modules: ['es.p', 'es.q'],
+    dependencies: ['es.d1', 'es.d2'],
+  });
+});
+
 test('a global with a constructor entry gets a row for it with the same modules and dependencies', () => {
   const ids = { ids: new Set([...bcd.ids, 'api.A.A']), version: '1.0.0' };
   const table = buildTable(rows, ids, none);

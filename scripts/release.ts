@@ -19,7 +19,7 @@ export async function isPublished(name: string, version: string): Promise<boolea
 }
 
 /** Prints `version=` and `publish=` for `$GITHUB_OUTPUT`. */
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
     name: string;
     version: string;

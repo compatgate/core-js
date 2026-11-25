@@ -240,7 +240,7 @@ export function shouldBumpVersion(input: {
   return input.installed && input.generated && input.tested && (input.tableChanged || input.dependenciesChanged);
 }
 
-async function fetchRegistry(name: string): Promise<Registry> {
+export async function fetchRegistry(name: string): Promise<Registry> {
   const response = await fetch(`${REGISTRY}/${name.replace('/', '%2F')}`);
   if (!response.ok) {
     throw new Error(`The registry answered ${response.status} for ${name}`);
@@ -250,7 +250,7 @@ async function fetchRegistry(name: string): Promise<Registry> {
 }
 
 /** Runs a command; returns its failure text, or `undefined` on success. */
-function run(command: string, args: string[]): string | undefined {
+export function run(command: string, args: string[]): string | undefined {
   try {
     execFileSync(command, args, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe', maxBuffer: 64 * 1024 * 1024 });
     return undefined;

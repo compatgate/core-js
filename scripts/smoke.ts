@@ -27,6 +27,15 @@ assert.deepEqual(result.get('javascript.builtins.Iterator.map'), {
 });
 `;
 
+/** The path of the one tarball in `dir`. Another count means a failed pack, or a stale tarball of an earlier run. */
+export function packedTarball(dir: string): string {
+  const tarballs = readdirSync(dir).filter(file => file.endsWith('.tgz'));
+  if (tarballs.length !== 1) {
+    throw new Error(`Expected one tarball in ${dir}, found ${tarballs.length}`);
+  }
+  return path.join(dir, tarballs[0]!);
+}
+
 /**
  * Packs the built package, installs the tarball into an empty project and calls `resolvePolyfills` there. The tests
  * import `src/`, so only this check sees a file that `files` of `package.json` leaves out. Run it after `pnpm build`.
@@ -40,14 +49,11 @@ export function main(argv: readonly string[]): void {
   mkdirSync(project, { recursive: true });
 
   execFileSync('pnpm', ['pack', '--pack-destination', packDir], { cwd: ROOT, stdio: 'inherit' });
-  const tarballs = readdirSync(packDir).filter(file => file.endsWith('.tgz'));
-  if (tarballs.length !== 1) {
-    throw new Error(`Expected one tarball in ${packDir}, found ${tarballs.length}`);
-  }
+  const tarball = packedTarball(packDir);
 
   writeFileSync(path.join(project, 'package.json'), `${JSON.stringify({ private: true, type: 'module' }, null, 2)}\n`);
   // No lifecycle scripts: the check needs the files of the package, not the code of its dependencies.
-  execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', path.join(packDir, tarballs[0]!)], {
+  execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', tarball], {
     cwd: project,
     stdio: 'inherit',
   });

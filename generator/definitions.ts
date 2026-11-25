@@ -3,6 +3,7 @@ import {
   type AnyNode,
   type CallExpression,
   type Expression,
+  type Function as FunctionNode,
   type Node,
   type ObjectExpression,
   type Pattern,
@@ -89,6 +90,59 @@ type Trace =
 
 type Argument = Expression | SpreadElement | undefined;
 
+/**
+ * What a node does to a name. `declare` and `assign` carry the value that the parser sees; `null` is a declaration
+ * without a value. The `unseen` kinds give the name a value that the parser cannot see.
+ */
+type Binding =
+  | { kind: 'declare'; name: string; value: Expression | null }
+  | { kind: 'assign'; name: string; value: Expression }
+  | { kind: 'declare unseen' | 'assign unseen'; name: string };
+
+type NodeOf<T extends AnyNode['type']> = Extract<AnyNode, { type: T }>;
+
+/** The nodes that bind names, each with what it binds. */
+const BINDERS: { readonly [T in AnyNode['type']]?: (node: NodeOf<T>) => Binding[] } = {
+  VariableDeclarator: node =>
+    node.id.type === 'Identifier'
+      ? [{ kind: 'declare', name: node.id.name, value: node.init ?? null }]
+      : unseen('declare unseen', [node.id]),
+  FunctionDeclaration: functionBindings,
+  FunctionExpression: functionBindings,
+  ArrowFunctionExpression: functionBindings,
+  ClassDeclaration: node => unseen('declare unseen', node.id ? [node.id] : []),
+  ClassExpression: node => unseen('declare unseen', node.id ? [node.id] : []),
+  CatchClause: node => unseen('declare unseen', node.param ? [node.param] : []),
+  AssignmentExpression: node =>
+    node.operator === '=' && node.left.type === 'Identifier'
+      ? [{ kind: 'assign', name: node.left.name, value: node.right }]
+      : unseen('assign unseen', [node.left]),
+  UpdateExpression: node => unseen('assign unseen', node.argument.type === 'Identifier' ? [node.argument] : []),
+  ForInStatement: loopBindings,
+  ForOfStatement: loopBindings,
+};
+
+function bindings(node: AnyNode): Binding[] {
+  // A lookup by `node.type` loses the link between the key and the type of its binder.
+  const binder = BINDERS[node.type] as ((node: AnyNode) => Binding[]) | undefined;
+  return binder === undefined ? [] : binder(node);
+}
+
+function unseen(kind: 'declare unseen' | 'assign unseen', patterns: readonly Pattern[]): Binding[] {
+  return patterns.flatMap(patternNames).map(name => ({ kind, name }));
+}
+
+/** A function name and the parameters receive values that the parser cannot see. */
+function functionBindings(node: FunctionNode): Binding[] {
+  return unseen('declare unseen', node.id ? [node.id, ...node.params] : node.params);
+}
+
+/** A loop variable receives a new value on each pass, even when its declaration has one. */
+function loopBindings(node: NodeOf<'ForInStatement' | 'ForOfStatement'>): Binding[] {
+  const { left } = node;
+  return unseen('assign unseen', left.type === 'VariableDeclaration' ? left.declarations.map(item => item.id) : [left]);
+}
+
 export function findDefinitions(source: string): Definitions {
   const program = parse(source, { ecmaVersion: 'latest', sourceType: 'script', locations: true });
   const nodes = collectNodes(program);
@@ -145,33 +199,29 @@ function patternNames(pattern: Pattern): string[] {
   const names: string[] = [];
   const stack: Pattern[] = [pattern];
   for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-    switch (node.type) {
-      case 'Identifier':
-        names.push(node.name);
-        break;
-      case 'ObjectPattern':
-        for (const property of node.properties) {
-          stack.push(property.type === 'RestElement' ? property : property.value);
-        }
-        break;
-      case 'ArrayPattern':
-        for (const element of node.elements) {
-          if (element !== null) {
-            stack.push(element);
-          }
-        }
-        break;
-      case 'RestElement':
-        stack.push(node.argument);
-        break;
-      case 'AssignmentPattern':
-        stack.push(node.left);
-        break;
-      case 'MemberExpression':
-        break;
+    if (node.type === 'Identifier') {
+      names.push(node.name);
+    } else {
+      stack.push(...subpatterns(node));
     }
   }
   return names;
+}
+
+/** The patterns inside a pattern. A member such as `a.b` in `[a.b] = list` binds no name. */
+function subpatterns(node: Pattern): Pattern[] {
+  switch (node.type) {
+    case 'ObjectPattern':
+      return node.properties.map(property => (property.type === 'RestElement' ? property : property.value));
+    case 'ArrayPattern':
+      return node.elements.filter(element => element !== null);
+    case 'RestElement':
+      return [node.argument];
+    case 'AssignmentPattern':
+      return [node.left];
+    default:
+      return [];
+  }
 }
 
 /**
@@ -199,71 +249,44 @@ export class Scope {
 
   constructor(nodes: readonly AnyNode[]) {
     for (const node of nodes) {
-      switch (node.type) {
-        case 'VariableDeclarator':
-          if (node.id.type === 'Identifier') {
-            this.#declare(node.id.name, node.init ?? null);
-            if (node.init) {
-              this.#sources.push([node.id.name, node.init]);
-            }
-          } else {
-            this.#declareAll(patternNames(node.id));
-          }
-          break;
-        case 'FunctionDeclaration':
-        case 'FunctionExpression':
-        case 'ArrowFunctionExpression':
-          if (node.type !== 'ArrowFunctionExpression' && node.id) {
-            this.#declare(node.id.name, null);
-            this.#opaque.add(node.id.name);
-          }
-          for (const param of node.params) {
-            this.#declareAll(patternNames(param));
-          }
-          break;
-        case 'ClassDeclaration':
-        case 'ClassExpression':
-          if (node.id) {
-            this.#declare(node.id.name, null);
-            this.#opaque.add(node.id.name);
-          }
-          break;
-        case 'CatchClause':
-          if (node.param) {
-            this.#declareAll(patternNames(node.param));
-          }
-          break;
-        case 'AssignmentExpression':
-          this.#reassignAll(patternNames(node.left));
-          if (node.operator === '=' && node.left.type === 'Identifier') {
-            this.#sources.push([node.left.name, node.right]);
-          } else {
-            this.#addOpaque(patternNames(node.left));
-          }
-          break;
-        case 'UpdateExpression':
-          if (node.argument.type === 'Identifier') {
-            this.#reassigned.add(node.argument.name);
-            this.#opaque.add(node.argument.name);
-          }
-          break;
-        case 'ForInStatement':
-        case 'ForOfStatement':
-          if (node.left.type === 'VariableDeclaration') {
-            // A loop variable receives a new value on each pass, even when its declaration has one.
-            for (const declarator of node.left.declarations) {
-              this.#reassignAll(patternNames(declarator.id));
-              this.#addOpaque(patternNames(declarator.id));
-            }
-          } else {
-            this.#reassignAll(patternNames(node.left));
-            this.#addOpaque(patternNames(node.left));
-          }
-          break;
+      for (const binding of bindings(node)) {
+        this.#bind(binding);
       }
     }
     this.#collectPossible();
     this.#collectExported(nodes);
+  }
+
+  #bind(binding: Binding): void {
+    switch (binding.kind) {
+      case 'declare':
+        this.#declare(binding.name, binding.value);
+        break;
+      case 'declare unseen':
+        this.#declare(binding.name, null);
+        this.#opaque.add(binding.name);
+        break;
+      case 'assign':
+        this.#reassigned.add(binding.name);
+        this.#sources.push([binding.name, binding.value]);
+        break;
+      case 'assign unseen':
+        this.#reassigned.add(binding.name);
+        this.#opaque.add(binding.name);
+        break;
+    }
+  }
+
+  #declare(name: string, value: Expression | null): void {
+    const values = this.#values.get(name);
+    if (values === undefined) {
+      this.#values.set(name, [value]);
+    } else {
+      values.push(value);
+    }
+    if (value !== null) {
+      this.#sources.push([name, value]);
+    }
   }
 
   /**
@@ -416,34 +439,6 @@ export class Scope {
       }
     }
     return null;
-  }
-
-  #declare(name: string, value: Expression | null): void {
-    const values = this.#values.get(name);
-    if (values === undefined) {
-      this.#values.set(name, [value]);
-    } else {
-      values.push(value);
-    }
-  }
-
-  #declareAll(names: readonly string[]): void {
-    for (const name of names) {
-      this.#declare(name, null);
-    }
-    this.#addOpaque(names);
-  }
-
-  #addOpaque(names: readonly string[]): void {
-    for (const name of names) {
-      this.#opaque.add(name);
-    }
-  }
-
-  #reassignAll(names: readonly string[]): void {
-    for (const name of names) {
-      this.#reassigned.add(name);
-    }
   }
 
   /** Whether the file declares the name anywhere: a variable, a function, a parameter, a class or a catch binding. */

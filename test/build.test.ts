@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildTable, formatJson } from '../generator/build.ts';
-import { GenerationError } from '../generator/types.ts';
+import { GenerationError } from '../generator/errors.ts';
 import { coreJsFixture } from './fixture.ts';
 
 const EXPORT = `var $ = require('../internals/export');`;

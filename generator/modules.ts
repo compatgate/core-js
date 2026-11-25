@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findDefinitions } from './definitions.ts';
 import { MANUAL_PAIRS, NOT_FEATURES, type ManualPair } from './lists.ts';
-import { formatTriple, GenerationError, type CoreJs, type Triple } from './types.ts';
+import { GenerationError } from './errors.ts';
+import { formatTriple, tripleKey, type Triple } from './triple.ts';
+import type { CoreJs } from './types.ts';
 
 export interface ModuleInfo {
   triples: Triple[];
@@ -92,7 +94,7 @@ export function readModules(
       const isInternal = path.basename(path.dirname(file)) === 'internals';
       if (!isInternal) {
         for (const triple of definitions.triples) {
-          triples.set(`${triple.kind} ${formatTriple(triple)}`, triple);
+          triples.set(tripleKey(triple), triple);
         }
         // The line number alone does not say which file of the module it belongs to.
         const relative = path.relative(coreJs.root, file).split(path.sep).join('/');
@@ -154,19 +156,18 @@ function applyPair(
   unresolved: readonly Site[],
   problems: string[],
 ): Site[] {
-  const key = (triple: Triple): string => `${triple.kind} ${formatTriple(triple)}`;
   for (const triple of pair.exclude ?? []) {
-    if (triples.delete(key(triple))) {
+    if (triples.delete(tripleKey(triple))) {
       excluded.push(triple);
     } else {
       problems.push(`stale manual pair for ${name}: the excluded ${formatTriple(triple)} is no longer parsed`);
     }
   }
   for (const triple of pair.triples ?? []) {
-    if (triples.has(key(triple))) {
+    if (triples.has(tripleKey(triple))) {
       problems.push(`stale manual pair for ${name}: the parse already gives ${formatTriple(triple)}`);
     } else {
-      triples.set(key(triple), triple);
+      triples.set(tripleKey(triple), triple);
     }
   }
   const accepted = pair.accept ?? [];

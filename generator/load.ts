@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { GenerationError, type CoreJs } from './types.ts';
+import { GenerationError } from './errors.ts';
+import type { CoreJs } from './types.ts';
 
 const require = createRequire(import.meta.url);
 

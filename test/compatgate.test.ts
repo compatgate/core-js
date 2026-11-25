@@ -6,7 +6,8 @@ import { createResolver, type Resolver } from '@compatgate/core';
 import { bcdIds, findIds } from '../generator/ids.ts';
 import { loadCoreJs } from '../generator/load.ts';
 import { collectModules } from '../generator/modules.ts';
-import type { Table, Triple } from '../generator/types.ts';
+import type { Table } from '../src/table.ts';
+import type { Triple } from '../generator/triple.ts';
 
 // A consumer passes `finding.feature` of compatgate to `resolvePolyfills`, so a table id that no finding has is a
 // row that no consumer reaches. These tests run the detector on code that uses each feature and compare the ids.

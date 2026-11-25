@@ -1,4 +1,4 @@
-import type { Triple } from './types.ts';
+import type { Triple } from './triple.ts';
 
 function candidates(triple: Triple): string[] {
   switch (triple.kind) {

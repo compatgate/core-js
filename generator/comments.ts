@@ -3,7 +3,8 @@ import path from 'node:path';
 import { parse } from 'acorn';
 import { COMMENT_EXCEPTIONS } from './lists.ts';
 import type { ModuleInfo } from './modules.ts';
-import { formatTriple, type CoreJs, type Triple } from './types.ts';
+import { tripleKey, type Triple } from './triple.ts';
+import type { CoreJs } from './types.ts';
 
 const IDENTIFIER = '[A-Za-z_$][\\w$]*';
 const MEMBER = `(?:${IDENTIFIER}|@@${IDENTIFIER})`;
@@ -96,7 +97,7 @@ export function checkComments(
   }
 
   for (const [name, info] of modules) {
-    const known = new Set([...info.triples, ...info.excluded].map(triple => `${triple.kind} ${formatTriple(triple)}`));
+    const known = new Set([...info.triples, ...info.excluded].map(tripleKey));
     const skipped = new Set((Object.hasOwn(exceptions, name) ? exceptions[name]! : []).map(entry => entry.path));
     const seen = new Set<string>();
     const reported = new Set<string>();
@@ -110,7 +111,7 @@ export function checkComments(
         if (skipped.has(entry.path) || reported.has(entry.path)) {
           continue;
         }
-        if (!known.has(`${entry.triple.kind} ${formatTriple(entry.triple)}`)) {
+        if (!known.has(tripleKey(entry.triple))) {
           reported.add(entry.path);
           problems.push(`comment without definition in ${name}: ${entry.path}`);
         }

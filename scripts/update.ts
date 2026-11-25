@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareVersions, type Discrepancy, type Report } from '../generator/report.ts';
-import type { FeatureRow, Table } from '../generator/types.ts';
+import type { FeatureRow, Table } from '../src/table.ts';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const REGISTRY = 'https://registry.npmjs.org';

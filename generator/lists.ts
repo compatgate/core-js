@@ -1,4 +1,4 @@
-import type { Triple } from './types.ts';
+import type { Triple } from './triple.ts';
 
 /**
  * Objects that core-js builds inside `internals/` and that modules then extend. The parser cannot see what these

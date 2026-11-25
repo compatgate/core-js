@@ -10,7 +10,7 @@ import {
   type Super,
 } from 'acorn';
 import { INTERNAL_OBJECTS } from './lists.ts';
-import { formatTriple, type Triple } from './types.ts';
+import { tripleKey, type Triple } from './triple.ts';
 
 export interface Unresolved {
   /** `line 12: $ with …`, for messages. */
@@ -723,7 +723,7 @@ class Collector {
   }
 
   add(triple: Triple): void {
-    const key = `${triple.kind} ${formatTriple(triple)}`;
+    const key = tripleKey(triple);
     if (!this.#triples.has(key)) {
       this.#triples.set(key, triple);
     }

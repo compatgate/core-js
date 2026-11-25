@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GenerationError } from '../generator/types.ts';
+import { GenerationError } from '../generator/errors.ts';
 import { checkVersions, loadCoreJs } from '../generator/load.ts';
 
 test('checkVersions fails on different versions', () => {

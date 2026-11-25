@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildReport, compareVersions, versionReport } from '../generator/report.ts';
-import type { CoreJs, Table } from '../generator/types.ts';
+import type { Table } from '../src/table.ts';
+import type { CoreJs } from '../generator/types.ts';
 
 function setup(coreJsTargets: Record<string, string>, support: Record<string, unknown>): [Table, CoreJs, object] {
   const table: Table = {

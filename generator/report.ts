@@ -1,4 +1,5 @@
-import type { CoreJs, Table } from './types.ts';
+import type { Table } from '../src/table.ts';
+import type { CoreJs } from './types.ts';
 
 export interface Discrepancy {
   feature: string;

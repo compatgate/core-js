@@ -3,7 +3,9 @@ import { analyzeDependencies, pickEntry } from './dependencies.ts';
 import { findIds } from './ids.ts';
 import { COMMENT_EXCEPTIONS, INTERNAL_OBJECTS, MANUAL_PAIRS, NOT_FEATURES, SHARED_SUBMODULES } from './lists.ts';
 import { readModules } from './modules.ts';
-import { GenerationError, type CoreJs, type FeatureRow, type Table } from './types.ts';
+import { GenerationError } from './errors.ts';
+import type { FeatureRow, Table } from '../src/table.ts';
+import type { CoreJs } from './types.ts';
 
 export interface Lists {
   notFeatures?: typeof NOT_FEATURES;

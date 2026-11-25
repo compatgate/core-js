@@ -6,7 +6,7 @@ import { formatJson, generateTable } from './build.ts';
 import { bcdIds } from './ids.ts';
 import { loadCoreJs } from './load.ts';
 import { buildReport } from './report.ts';
-import { GenerationError } from './types.ts';
+import { GenerationError } from './errors.ts';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

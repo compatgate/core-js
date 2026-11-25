@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { dependencies } from '../generator/dependencies.ts';
 import { loadCoreJs } from '../generator/load.ts';
 import { collectModules } from '../generator/modules.ts';
-import type { Table } from '../generator/types.ts';
+import type { Table } from '../src/table.ts';
 
 // These tests read the real core-js and the committed table: they check the data, not the code.
 const table = JSON.parse(readFileSync(new URL('../table.json', import.meta.url), 'utf8')) as Table;

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Discrepancy } from '../generator/report.ts';
-import type { Table } from '../generator/types.ts';
+import type { Table } from '../src/table.ts';
 import {
   newDiscrepancies,
   newestMatured,

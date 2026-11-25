@@ -68,3 +68,12 @@ test('bcdIds lists every path with __compat and skips __meta and browsers', () =
     ].sort(),
   );
 });
+
+test('bcdIds ignores values that are not objects', () => {
+  const bcd = {
+    __meta: null,
+    note: 'text',
+    api: { URL: { description: 'text', count: 3, missing: null, flag: true, canParse: { __compat: {} } } },
+  };
+  assert.deepEqual([...bcdIds(bcd)], ['api.URL.canParse']);
+});

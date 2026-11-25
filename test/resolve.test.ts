@@ -174,3 +174,24 @@ test('bad input throws TypeError', () => {
     assert.throws(() => resolvePolyfills(options as never), TypeError);
   }
 });
+
+// es.array.to-sorted is from 3.28 and web.url-search-params.size from 3.29: the answer is the newest of the needed
+// modules, even when the versions are one minor apart and the older module comes first.
+test('requires is the newest version among the needed modules', () => {
+  const table = {
+    coreJs: v,
+    bcd: '0',
+    features: { fake: { modules: ['es.array.to-sorted', 'web.url-search-params.size'], dependencies: [] } },
+  };
+  const r = resolveWithTable(table, { features: ['fake'], targets: 'safari 15.6', coreJsVersion: '3.27.0' });
+  assert.deepEqual(r.get('fake'), { status: 'none', requires: '3.29' });
+});
+
+test('a coreJsVersion that is not a 3.x string is rejected with the reason', () => {
+  for (const coreJsVersion of ['abc', '', 3, '4.0.0']) {
+    assert.throws(
+      () => resolvePolyfills({ features: [], targets: 'safari 15.6', coreJsVersion } as never),
+      /coreJsVersion must be a string like 3\.x or 3\.x\.y/,
+    );
+  }
+});

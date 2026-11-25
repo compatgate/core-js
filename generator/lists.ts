@@ -236,11 +236,10 @@ function underscored(member: string): ManualPair {
 
 /** The module patches an existing method so that it takes the `value` argument; BCD has a sub-feature for that. */
 function valueParameter(method: string): ManualPair {
+  const patched = `URLSearchParams.prototype.${method}`;
   return {
     ids: [`api.URLSearchParams.${method}.value_parameter`],
-    reason:
-      `The module patches the existing \`URLSearchParams.prototype.${method}\` to accept \`value\`; the method ` +
-      'itself comes from `web.url-search-params`.',
+    reason: `The module patches the existing \`${patched}\` to accept \`value\`; \`web.url-search-params\` defines it.`,
   };
 }
 

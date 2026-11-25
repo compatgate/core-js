@@ -67,6 +67,13 @@ test('esnext modules without an owner are ignored', () => {
   assert.equal(collectModules(coreJs, {}).size, 0);
 });
 
+test('a required file that cannot be read is a problem of the module', () => {
+  const coreJs = coreJsFixture({ 'modules/es.a.js': `require('../internals/missing');` });
+  const problems = problemsOf(() => collectModules(coreJs, {}));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^cannot read internals\/missing\.js for es\.a: ENOENT/);
+});
+
 test('a file of modules/ other than JavaScript is not a submodule', () => {
   const coreJs = coreJsFixture({ 'modules/es.notes.md': `` }, { modules: [] });
   assert.equal(collectModules(coreJs, {}).size, 0);

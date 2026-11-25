@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { findDefinitions } from './definitions.ts';
+import { findDefinitions, type Definitions } from './definitions.ts';
 import { MANUAL_PAIRS, NOT_FEATURES, type ManualPair } from './lists.ts';
 import { GenerationError } from './errors.ts';
 import { formatTriple, tripleKey, type Triple } from './triple.ts';
@@ -55,98 +55,140 @@ export function readModules(
   notFeatures: typeof NOT_FEATURES,
 ): ReadModules {
   const known = new Set(coreJs.modules);
-  const problems: string[] = [];
+  const problems = Object.keys(manual)
+    .filter(name => !known.has(name))
+    .map(name => `manual pair for ${name}, which is not a module of data.json: remove it from MANUAL_PAIRS`);
   const reachedBy = new Map<string, string[]>();
   const result = new Map<string, ModuleInfo>();
   const internalObjects = new Set<string>();
 
-  for (const name of Object.keys(manual)) {
-    if (!known.has(name)) {
-      problems.push(`manual pair for ${name}, which is not a module of data.json: remove it from MANUAL_PAIRS`);
-    }
-  }
-
   for (const name of coreJs.modules) {
-    const triples = new Map<string, Triple>();
-    const unresolved: Site[] = [];
-    const files: string[] = [];
-    const seen = new Set<string>();
-    const stack = [path.join(coreJs.root, 'modules', `${name}.js`)];
-
-    for (let file = stack.pop(); file !== undefined; file = stack.pop()) {
-      if (seen.has(file)) {
-        continue;
-      }
-      seen.add(file);
-      let source: string;
-      try {
-        source = readFileSync(file, 'utf8');
-      } catch (error) {
-        problems.push(`cannot read ${path.relative(coreJs.root, file)} for ${name}: ${(error as Error).message}`);
-        continue;
-      }
-      files.push(file);
-
-      const definitions = findDefinitions(source);
-      for (const key of definitions.internalObjects) {
-        internalObjects.add(key);
-      }
-      const isInternal = path.basename(path.dirname(file)) === 'internals';
-      if (!isInternal) {
-        for (const triple of definitions.triples) {
-          triples.set(tripleKey(triple), triple);
-        }
-        // The line number alone does not say which file of the module it belongs to.
-        const relative = path.relative(coreJs.root, file).split(path.sep).join('/');
-        unresolved.push(...definitions.unresolved.map(site => ({ file: relative, ...site })));
-      }
-
-      // Reversed, so that the stack visits the requires in the order of the file.
-      const next: string[] = [];
-      for (const internal of definitions.requires.internals) {
-        next.push(path.join(coreJs.root, 'internals', `${internal}.js`));
-      }
-      for (const required of definitions.requires.modules) {
-        if (!known.has(required)) {
-          const owners = reachedBy.get(required);
-          if (owners === undefined) {
-            reachedBy.set(required, [name]);
-          } else if (!owners.includes(name)) {
-            owners.push(name);
-          }
-          next.push(path.join(coreJs.root, 'modules', `${required}.js`));
-        }
-      }
-      stack.push(...next.reverse());
+    const walk = walkModule(coreJs, known, name);
+    problems.push(...walk.problems);
+    for (const key of walk.internalObjects) {
+      internalObjects.add(key);
     }
-
+    for (const submodule of walk.submodules) {
+      const owners = reachedBy.get(submodule);
+      if (owners === undefined) {
+        reachedBy.set(submodule, [name]);
+      } else {
+        owners.push(name);
+      }
+    }
     const excluded: Triple[] = [];
     const left = Object.hasOwn(manual, name)
-      ? applyPair(name, manual[name]!, triples, excluded, unresolved, problems)
-      : unresolved;
+      ? applyPair(name, manual[name]!, walk.triples, excluded, walk.unresolved, problems)
+      : walk.unresolved;
     // A module without a feature gets no row, so its unresolved definitions cannot hide a feature.
     if (!Object.hasOwn(notFeatures, name)) {
-      for (const site of left) {
-        problems.push(`unresolved definition in ${name}: ${site.file} ${site.message}: \`${site.text}\``);
-      }
+      problems.push(
+        ...left.map(site => `unresolved definition in ${name}: ${site.file} ${site.message}: \`${site.text}\``),
+      );
     }
-    result.set(name, { triples: [...triples.values()], excluded, files });
+    result.set(name, { triples: [...walk.triples.values()], excluded, files: walk.files });
   }
 
-  for (const file of readdirSync(path.join(coreJs.root, 'modules')).sort()) {
-    const name = path.basename(file, '.js');
-    if (file.endsWith('.js') && /^(es|web)\./.test(name) && !known.has(name) && !reachedBy.has(name)) {
-      problems.push(`submodule ${name} without owner: no module of data.json requires it`);
-    }
-  }
-
+  problems.push(...ownerlessSubmodules(coreJs, known, reachedBy));
   return { modules: result, problems, internalObjects, reachedBy };
+}
+
+/** What the walk from one `data.json` module through its requires finds. */
+interface ModuleWalk {
+  /** The triples of the module and its submodules, by `tripleKey`. */
+  triples: Map<string, Triple>;
+  unresolved: Site[];
+  files: string[];
+  internalObjects: Set<string>;
+  /** Required modules outside `data.json`, in the order the walk meets them. */
+  submodules: Set<string>;
+  problems: string[];
+}
+
+function walkModule(coreJs: CoreJs, known: ReadonlySet<string>, name: string): ModuleWalk {
+  const walk: ModuleWalk = {
+    triples: new Map(),
+    unresolved: [],
+    files: [],
+    internalObjects: new Set(),
+    submodules: new Set(),
+    problems: [],
+  };
+  const seen = new Set<string>();
+  const stack = [path.join(coreJs.root, 'modules', `${name}.js`)];
+  for (let file = stack.pop(); file !== undefined; file = stack.pop()) {
+    if (seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    const definitions = visitFile(coreJs, name, file, walk);
+    if (definitions !== undefined) {
+      // Reversed, so that the stack visits the requires in the order of the file.
+      stack.push(...requiredFiles(coreJs, known, definitions, walk.submodules).reverse());
+    }
+  }
+  return walk;
+}
+
+/** Adds what one file defines to the walk; `undefined` when the file cannot be read. */
+function visitFile(coreJs: CoreJs, name: string, file: string, walk: ModuleWalk): Definitions | undefined {
+  let source: string;
+  try {
+    source = readFileSync(file, 'utf8');
+  } catch (error) {
+    walk.problems.push(`cannot read ${path.relative(coreJs.root, file)} for ${name}: ${(error as Error).message}`);
+    return undefined;
+  }
+  walk.files.push(file);
+  const definitions = findDefinitions(source);
+  for (const key of definitions.internalObjects) {
+    walk.internalObjects.add(key);
+  }
+  if (path.basename(path.dirname(file)) !== 'internals') {
+    for (const triple of definitions.triples) {
+      walk.triples.set(tripleKey(triple), triple);
+    }
+    // The line number alone does not say which file of the module it belongs to.
+    const relative = path.relative(coreJs.root, file).split(path.sep).join('/');
+    walk.unresolved.push(...definitions.unresolved.map(site => ({ file: relative, ...site })));
+  }
+  return definitions;
+}
+
+/** The files that a file requires: every internals file, and the modules outside `data.json`, which it records. */
+function requiredFiles(
+  coreJs: CoreJs,
+  known: ReadonlySet<string>,
+  definitions: Definitions,
+  submodules: Set<string>,
+): string[] {
+  const internals = definitions.requires.internals.map(internal =>
+    path.join(coreJs.root, 'internals', `${internal}.js`),
+  );
+  const required = definitions.requires.modules.filter(module => !known.has(module));
+  for (const module of required) {
+    submodules.add(module);
+  }
+  return [...internals, ...required.map(module => path.join(coreJs.root, 'modules', `${module}.js`))];
+}
+
+function ownerlessSubmodules(
+  coreJs: CoreJs,
+  known: ReadonlySet<string>,
+  reachedBy: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  return readdirSync(path.join(coreJs.root, 'modules'))
+    .sort()
+    .filter(file => file.endsWith('.js'))
+    .map(file => path.basename(file, '.js'))
+    .filter(name => /^(es|web)\./.test(name) && !known.has(name) && !reachedBy.has(name))
+    .map(name => `submodule ${name} without owner: no module of data.json requires it`);
 }
 
 /**
  * Applies the exclusions and the extra triples of a manual pair to `triples` in place, moves the excluded triples to
- * `excluded`, and returns the unresolved sites
- * that the pair does not accept. Every part of the pair that no longer matches the parse is a stale-entry problem.
+ * `excluded`, and returns the unresolved sites that the pair does not accept. Every part of the pair that no longer
+ * matches the parse is a stale-entry problem.
  */
 function applyPair(
   name: string,
@@ -156,35 +198,31 @@ function applyPair(
   unresolved: readonly Site[],
   problems: string[],
 ): Site[] {
-  for (const triple of pair.exclude ?? []) {
+  const { exclude = [], triples: extra = [], accept = [] } = pair;
+  const stale = (what: string): void => {
+    problems.push(`stale manual pair for ${name}: ${what}`);
+  };
+  for (const triple of exclude) {
     if (triples.delete(tripleKey(triple))) {
       excluded.push(triple);
     } else {
-      problems.push(`stale manual pair for ${name}: the excluded ${formatTriple(triple)} is no longer parsed`);
+      stale(`the excluded ${formatTriple(triple)} is no longer parsed`);
     }
   }
-  for (const triple of pair.triples ?? []) {
+  for (const triple of extra) {
     if (triples.has(tripleKey(triple))) {
-      problems.push(`stale manual pair for ${name}: the parse already gives ${formatTriple(triple)}`);
+      stale(`the parse already gives ${formatTriple(triple)}`);
     } else {
       triples.set(tripleKey(triple), triple);
     }
   }
-  const accepted = pair.accept ?? [];
-  const used = new Set<number>();
-  const left: Site[] = [];
-  for (const site of unresolved) {
-    const index = accepted.findIndex(entry => entry.file === site.file && entry.text === site.text);
-    if (index === -1) {
-      left.push(site);
-    } else {
-      used.add(index);
-    }
-  }
-  accepted.forEach((entry, index) => {
-    if (!used.has(index)) {
-      problems.push(`stale manual pair for ${name}: no unresolved definition at ${entry.file}: \`${entry.text}\``);
+  const matches = unresolved.map(site =>
+    accept.findIndex(entry => entry.file === site.file && entry.text === site.text),
+  );
+  accept.forEach((entry, index) => {
+    if (!matches.includes(index)) {
+      stale(`no unresolved definition at ${entry.file}: \`${entry.text}\``);
     }
   });
-  return left;
+  return unresolved.filter((_site, index) => matches[index] === -1);
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildReport, compareVersions, versionReport } from '../generator/report.ts';
+import { buildReport, versionReport } from '../generator/report.ts';
 import type { Table } from '../src/table.ts';
 import type { CoreJs } from '../generator/types.ts';
 
@@ -97,13 +97,6 @@ test('the version report is sorted by feature, module and browser', () => {
   );
 });
 
-test('compareVersions compares each part as a number', () => {
-  assert.equal(compareVersions('9', '10') < 0, true);
-  assert.equal(compareVersions('3.47', '3.9') > 0, true);
-  assert.equal(compareVersions('14', '14.0'), 0);
-  assert.equal(compareVersions('14.1', '14') > 0, true);
-});
-
 test('the version report takes the first statement without flags, prefix or alternative name', () => {
   const [table, coreJs, bcd] = setup(
     { chrome: '10', firefox: '10', safari: '10', edge: '10' },
@@ -134,4 +127,51 @@ test('the report keeps the dependency warnings, sorted by code unit', () => {
     freeIdentifiers: ['es.a: reads A', 'es.b: reads B'],
     unresolvedReads: ['Z', 'modules/es.x.js line 2'],
   });
+});
+
+test('the report sorts warnings whatever the input order', () => {
+  const [table, coreJs, bcd] = setup({}, {});
+  const list = ['c', 'a', 'b', 'e', 'd', 'a2'];
+  const sorted = ['a', 'a2', 'b', 'c', 'd', 'e'];
+  const forward = buildReport({ table, freeIdentifiers: list, unresolvedReads: [...list].reverse() }, coreJs, bcd);
+  assert.deepEqual(forward.freeIdentifiers, sorted);
+  assert.deepEqual(forward.unresolvedReads, sorted);
+});
+
+test('the version report skips features that BCD does not describe with support data', () => {
+  const table: Table = {
+    coreJs: '0.0.0',
+    bcd: '1.0.0',
+    features: {
+      'api.Gone': { modules: ['es.x'], dependencies: [] },
+      'api.Null.child': { modules: ['es.x'], dependencies: [] },
+      'api.Text.length': { modules: ['es.x'], dependencies: [] },
+      'api.NoSupport': { modules: ['es.x'], dependencies: [] },
+      'api.NullSupport': { modules: ['es.x'], dependencies: [] },
+      'api.TextSupport': { modules: ['es.x'], dependencies: [] },
+      'api.constructor': { modules: ['es.x'], dependencies: [] },
+      'api.Ok': { modules: ['es.x'], dependencies: [] },
+    },
+  };
+  const coreJs: CoreJs = {
+    root: '',
+    version: '0.0.0',
+    modules: ['es.x'],
+    data: { 'es.x': { chrome: '1' } },
+    entries: {},
+  };
+  const bcd = {
+    api: {
+      Null: null,
+      Text: 'text',
+      NoSupport: { __compat: {} },
+      NullSupport: { __compat: { support: null } },
+      TextSupport: { __compat: { support: 'chrome' } },
+      Ok: { __compat: { support: { chrome: { version_added: '2' } } } },
+    },
+  };
+  assert.deepEqual(
+    versionReport(table, coreJs, bcd).map(item => item.feature),
+    ['api.Ok'],
+  );
 });

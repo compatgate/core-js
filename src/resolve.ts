@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { readTable } from './table.ts';
+import { compareVersions } from './versions.ts';
 import type { Table } from './table.ts';
 
 const require = createRequire(import.meta.url);
@@ -30,17 +31,6 @@ const VERSION = /^(\d+)\.(\d+)(?:\.\d+)?$/;
 const introducedIn = new Map<string, string>();
 for (const [version, modules] of Object.entries(modulesByVersions)) {
   for (const name of modules) introducedIn.set(name, version);
-}
-
-/** Parts are compared as numbers: as strings `3.9` would be greater than `3.47`. */
-function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map(Number);
-  const right = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(left.length, right.length); i++) {
-    const diff = (left[i] ?? 0) - (right[i] ?? 0);
-    if (diff !== 0) return diff;
-  }
-  return 0;
 }
 
 function validate(options: ResolveOptions): void {

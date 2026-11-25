@@ -3,8 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareVersions, type Discrepancy, type Report } from '../generator/report.ts';
+import type { Discrepancy, Report } from '../generator/report.ts';
 import type { FeatureRow, Table } from '../src/table.ts';
+import { compareVersions } from '../src/versions.ts';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const REGISTRY = 'https://registry.npmjs.org';

@@ -77,6 +77,10 @@ const READ_CASES = {
   property: `var o = { Iterator: 1 }; o.Iterator; o.Iterator = 2;`,
   'local getBuiltIn': `function getBuiltIn() {} getBuiltIn('Iterator');`,
   'local globalThis': `var globalThis = {}; globalThis.Iterator;`,
+  'label and meta property': `Iterator: for (;;) { if (ok) continue Iterator; break Iterator; }
+    for (;;) { break; } function f() { return new.target; }`,
+  'class member': `class C { Iterator() {} static Iterator = 1; }`,
+  'computed key': `var o = { [Iterator]: 1 }; class C { [Iterator]() {} }`,
   '$ without options': `var $ = require('../internals/export'); $();`,
   'other helper': `var isCallable = require('../internals/is-callable'); isCallable('Iterator');`,
   'member of another global': `self.Iterator;`,
@@ -126,6 +130,15 @@ test('a property key or a member after a dot is not a free read', () => {
   const found = freeReads([fileOf('property')]);
   assert.ok(!found.has('Iterator'));
   assert.ok(!found.has('o'));
+});
+
+test('a label, a class member or a meta property is not a free read', () => {
+  assert.deepEqual(freeReads([fileOf('label and meta property')]), new Set(['ok']));
+  assert.deepEqual(freeReads([fileOf('class member')]), new Set());
+});
+
+test('a computed key is a free read', () => {
+  assert.deepEqual(freeReads([fileOf('computed key')]), new Set(['Iterator']));
 });
 
 test('a call of $ without options reads nothing', () => {

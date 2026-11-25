@@ -1,15 +1,20 @@
 import {
   parse,
   type AnyNode,
+  type AssignmentExpression,
   type CallExpression,
   type Expression,
   type Function as FunctionNode,
+  type LogicalExpression,
+  type MemberExpression,
   type Node,
   type ObjectExpression,
   type Pattern,
+  type Property,
   type SpreadElement,
   type Super,
 } from 'acorn';
+import { isDeepStrictEqual } from 'node:util';
 import { INTERNAL_OBJECTS } from './lists.ts';
 import { tripleKey, type Triple } from './triple.ts';
 
@@ -72,10 +77,12 @@ const CALLS: ReadonlyMap<string, CallName> = new Map([
 
 const REQUIRE_PATH = /^\.\.\/(internals|modules)\/(.+)$/;
 
-/** Constants in core-js refer to each other a few levels deep; the limit stops a pathological source. */
+/** Names whose values are names with several values nest a few levels deep; the limit stops a pathological source. */
 const MAX_DEPTH = 32;
 
 type Target = { kind: 'global' } | { kind: 'object'; object: string; prototype: boolean };
+
+const GLOBAL: Target = { kind: 'global' };
 
 /**
  * Where an expression comes from, with the property accesses after its base. `values` is a name that receives several
@@ -87,6 +94,9 @@ type Trace =
   | { kind: 'call'; call: CallExpression; path: string[] }
   | { kind: 'string'; value: string; path: string[] }
   | { kind: 'values'; name: string; path: string[] };
+
+/** One step of `trace`: the node to follow next, or the end of the walk. */
+type Step = { next: Expression | Super } | { end: Trace | null };
 
 type Argument = Expression | SpreadElement | undefined;
 
@@ -159,7 +169,7 @@ export function findDefinitions(source: string): Definitions {
       continue;
     }
     const name = scope.callName(call);
-    if (name !== null) {
+    if (name !== undefined) {
       readCall(scope, result, name, call);
       continue;
     }
@@ -297,45 +307,41 @@ export class Scope {
   #collectExported(nodes: readonly AnyNode[]): void {
     const ambiguous = new Set<string>();
     for (const node of nodes) {
-      if (node.type !== 'CallExpression' || this.helper(node.callee) !== 'export') {
-        continue;
-      }
-      const [options, source] = node.arguments;
-      if (options?.type !== 'ObjectExpression' || source?.type !== 'ObjectExpression') {
-        continue;
-      }
-      if (this.truthy(option(options, 'global')) !== true) {
-        continue;
-      }
-      for (const property of source.properties) {
-        if (property.type !== 'Property' || property.computed) {
-          continue;
+      for (const [name, global] of this.#globalNames(node)) {
+        const known = this.#exported.get(name);
+        if (known !== undefined && known !== global) {
+          ambiguous.add(name);
         }
-        const global =
-          property.key.type === 'Identifier'
-            ? property.key.name
-            : property.key.type === 'Literal'
-              ? String(property.key.value)
-              : null;
-        if (global === null) {
-          continue;
-        }
-        for (const name of branchNames(property.value as Expression)) {
-          // A parameter or another opaque name may shadow the exported variable inside a function.
-          if (!this.#values.has(name) || this.#opaque.has(name)) {
-            continue;
-          }
-          const known = this.#exported.get(name);
-          if (known !== undefined && known !== global) {
-            ambiguous.add(name);
-          }
-          this.#exported.set(name, global);
-        }
+        this.#exported.set(name, global);
       }
     }
     for (const name of ambiguous) {
       this.#exported.delete(name);
     }
+  }
+
+  /** The local names that one `$({ global: true }, { Global: name })` exports, each with its global. */
+  #globalNames(node: AnyNode): Array<[string, string]> {
+    const source = this.#globalSource(node);
+    const properties = source === null ? [] : source.properties.map(staticProperty).filter(item => item !== null);
+    return properties.flatMap(({ key, value }) =>
+      branchNames(value)
+        // A parameter or another opaque name may shadow the exported variable inside a function.
+        .filter(name => this.declares(name) && !this.#opaque.has(name))
+        .map((name): [string, string] => [name, key]),
+    );
+  }
+
+  #globalSource(node: AnyNode): ObjectExpression | null {
+    if (node.type !== 'CallExpression' || this.helper(node.callee) !== 'export') {
+      return null;
+    }
+    const [options, source] = node.arguments;
+    return options?.type === 'ObjectExpression' &&
+      source?.type === 'ObjectExpression' &&
+      this.truthy(option(options, 'global')) === true
+      ? source
+      : null;
   }
 
   /** Repeats over all values until no name gains a reference: an alias may come before the name it copies. */
@@ -364,55 +370,26 @@ export class Scope {
    */
   #references(start: Expression | Super): Set<string> {
     const references = new Set<string>();
-    const add = (reference: string, property: string | undefined): void => {
-      if (property === undefined) {
-        references.add(reference);
-      } else if (!reference.includes('.')) {
-        references.add(`${reference}.${property}`);
-      }
-    };
-    const stack: Array<{ node: Expression | Super; property: string | undefined }> = [
-      { node: start, property: undefined },
-    ];
+    const stack: Reach[] = [{ node: start, property: undefined }];
     for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
-      const { node, property } = item;
-      switch (node.type) {
-        case 'MemberExpression':
-          if (property === undefined && !node.computed && node.property.type === 'Identifier') {
-            stack.push({ node: node.object, property: node.property.name });
-          }
-          break;
-        case 'Identifier':
-          for (const reference of this.#possible.get(node.name) ?? []) {
-            add(reference, property);
-          }
-          break;
-        case 'CallExpression': {
-          const required = this.required(node);
-          if (required?.directory === 'internals') {
-            add(required.name, property);
-          }
-          break;
+      for (const reference of this.#held(item.node)) {
+        const qualified = qualify(reference, item.property);
+        if (qualified !== null) {
+          references.add(qualified);
         }
-        case 'ConditionalExpression':
-          stack.push({ node: node.consequent, property }, { node: node.alternate, property });
-          break;
-        case 'LogicalExpression':
-          stack.push({ node: node.left, property }, { node: node.right, property });
-          break;
-        case 'SequenceExpression': {
-          const last = node.expressions.at(-1);
-          if (last !== undefined) {
-            stack.push({ node: last, property });
-          }
-          break;
-        }
-        case 'AssignmentExpression':
-          stack.push({ node: node.right, property });
-          break;
       }
+      stack.push(...reaches(item));
     }
     return references;
+  }
+
+  /** The internals files and properties that a name or a `require` call holds by itself. */
+  #held(node: Expression | Super): Iterable<string> {
+    if (node.type === 'Identifier') {
+      return this.#possible.get(node.name) ?? [];
+    }
+    const required = node.type === 'CallExpression' ? this.required(node) : null;
+    return required?.directory === 'internals' ? [required.name] : [];
   }
 
   /**
@@ -420,17 +397,7 @@ export class Scope {
    * a condition, or `.call` and `.apply`. Such a call must not vanish from the result.
    */
   possibleCallName(call: CallExpression): CallName | null {
-    const { callee } = call;
-    const candidates: Array<Expression | Super> = [callee];
-    if (
-      callee.type === 'MemberExpression' &&
-      !callee.computed &&
-      callee.property.type === 'Identifier' &&
-      (callee.property.name === 'call' || callee.property.name === 'apply')
-    ) {
-      candidates.push(callee.object);
-    }
-    for (const candidate of candidates) {
+    for (const candidate of callees(call.callee)) {
       for (const reference of this.#references(candidate)) {
         const name = CALLS.get(reference);
         if (name !== undefined) {
@@ -457,28 +424,27 @@ export class Scope {
   }
 
   required(call: CallExpression): { directory: string; name: string } | null {
-    const [argument] = call.arguments;
-    if (
-      call.callee.type !== 'Identifier' ||
-      call.callee.name !== 'require' ||
-      this.constant('require') !== undefined ||
-      call.arguments.length !== 1 ||
-      argument?.type !== 'Literal' ||
-      typeof argument.value !== 'string'
-    ) {
+    const [argument, ...rest] = call.arguments;
+    if (!this.#isGlobalRequire(call.callee) || rest.length > 0 || argument?.type !== 'Literal') {
       return null;
     }
-    const match = REQUIRE_PATH.exec(argument.value);
-    return match?.[1] !== undefined && match[2] !== undefined ? { directory: match[1], name: match[2] } : null;
+    // A value that is not a string never looks like a relative path.
+    const match = REQUIRE_PATH.exec(String(argument.value));
+    return match === null ? null : { directory: match[1]!, name: match[2]! };
   }
 
-  callName(call: CallExpression): CallName | null {
-    return CALLS.get(this.helper(call.callee) ?? '') ?? null;
+  #isGlobalRequire(callee: Expression | Super): boolean {
+    return callee.type === 'Identifier' && callee.name === 'require' && this.constant('require') === undefined;
+  }
+
+  callName(call: CallExpression): CallName | undefined {
+    const helper = this.helper(call.callee);
+    return helper === null ? undefined : CALLS.get(helper);
   }
 
   /** The file in `internals/` that a callee comes from, with the property of its exports after a dot. */
   helper(callee: Expression | Super): string | null {
-    const trace = this.trace(callee, 0);
+    const trace = this.trace(callee);
     if (trace?.kind !== 'require' || trace.directory !== 'internals' || trace.path.length > 1) {
       return null;
     }
@@ -486,117 +452,115 @@ export class Scope {
     return property === undefined ? trace.name : `${trace.name}.${property}`;
   }
 
-  trace(start: Expression | Super, depth: number): Trace | null {
-    if (depth > MAX_DEPTH) {
-      return null;
-    }
+  /**
+   * `_depth` is unused: the walk follows names with a check for cycles and does not recurse. The parameter stays
+   * because `dependencies.ts` still passes it.
+   */
+  trace(start: Expression | Super, _depth?: number): Trace | null {
     const path: string[] = [];
     const seen = new Set<string>();
-    let node: Expression | Super = start;
-    for (;;) {
-      switch (node.type) {
-        case 'MemberExpression': {
-          const { property } = node;
-          const name = node.computed
-            ? this.string(property as Expression, depth + 1)
-            : property.type === 'Identifier'
-              ? property.name
-              : null;
-          if (name === null) {
-            return null;
-          }
-          path.unshift(name);
-          node = node.object;
-          break;
-        }
-        case 'Identifier': {
-          const global = this.#exported.get(node.name);
-          if (global !== undefined) {
-            return { kind: 'name', name: global, path };
-          }
-          const value = this.constant(node.name);
-          if (value === undefined) {
-            return { kind: 'name', name: node.name, path };
-          }
-          if (seen.has(node.name)) {
-            return null;
-          }
-          if (value === null) {
-            return this.#opaque.has(node.name) || this.#valuesOf(node.name).length === 0
-              ? null
-              : { kind: 'values', name: node.name, path };
-          }
-          seen.add(node.name);
-          node = value;
-          break;
-        }
-        case 'LogicalExpression': {
-          // `A && A.prototype` only checks that `A` exists; a definition needs an object, so the value is the right side.
-          const base = memberBase(node.right);
-          if (
-            node.operator !== '&&' ||
-            node.left.type !== 'Identifier' ||
-            base.type !== 'Identifier' ||
-            base.name !== node.left.name ||
-            base === node.right
-          ) {
-            return null;
-          }
-          node = node.right;
-          break;
-        }
-        case 'AssignmentExpression':
-          // After `x = a.b = c`, `x` and `a.b` hold one object, and `a.b` says which.
-          if (node.operator !== '=' || node.left.type !== 'MemberExpression') {
-            return null;
-          }
-          node = node.left;
-          break;
-        case 'CallExpression': {
-          const required = this.required(node);
-          return required === null ? { kind: 'call', call: node, path } : { kind: 'require', ...required, path };
-        }
-        case 'Literal':
-          return typeof node.value === 'string' ? { kind: 'string', value: node.value, path } : null;
-        default:
-          return null;
-      }
+    let step: Step = { next: start };
+    while ('next' in step) {
+      step = this.#step(step.next, path, seen);
     }
+    return step.end;
+  }
+
+  #step(node: Expression | Super, path: string[], seen: Set<string>): Step {
+    switch (node.type) {
+      case 'MemberExpression':
+        return this.#memberStep(node, path);
+      case 'Identifier':
+        return this.#nameStep(node.name, path, seen);
+      case 'LogicalExpression':
+        return guardStep(node);
+      case 'AssignmentExpression':
+        return assignmentStep(node);
+      case 'CallExpression':
+        return { end: this.#callTrace(node, path) };
+      case 'Literal':
+        return { end: typeof node.value === 'string' ? { kind: 'string', value: node.value, path } : null };
+      default:
+        return { end: null };
+    }
+  }
+
+  #callTrace(call: CallExpression, path: string[]): Trace {
+    const required = this.required(call);
+    return required === null ? { kind: 'call', call, path } : { kind: 'require', ...required, path };
+  }
+
+  #memberStep(node: MemberExpression, path: string[]): Step {
+    const { property } = node;
+    const name = node.computed
+      ? this.string(property as Expression)
+      : property.type === 'Identifier'
+        ? property.name
+        : null;
+    if (name === null) {
+      return { end: null };
+    }
+    path.unshift(name);
+    return { next: node.object };
+  }
+
+  #nameStep(name: string, path: string[], seen: Set<string>): Step {
+    const global = this.#exported.get(name);
+    if (global !== undefined) {
+      return { end: { kind: 'name', name: global, path } };
+    }
+    const value = this.constant(name);
+    if (value === undefined) {
+      return { end: { kind: 'name', name, path } };
+    }
+    if (seen.has(name)) {
+      return { end: null };
+    }
+    if (value === null) {
+      const known = !this.#opaque.has(name) && this.#valuesOf(name).length > 0;
+      return { end: known ? { kind: 'values', name, path } : null };
+    }
+    seen.add(name);
+    return { next: value };
   }
 
   #valuesOf(name: string): Expression[] {
     return this.#sources.filter(([source]) => source === name).map(([, value]) => value);
   }
 
-  string(node: Argument, depth = 0): string | null {
-    if (node === undefined || node.type === 'SpreadElement') {
-      return null;
+  #traceArgument(node: Argument): Trace | null {
+    return node === undefined || node.type === 'SpreadElement' ? null : this.trace(node);
+  }
+
+  /** A string constant: a string literal, or a name whose one value is a string constant. */
+  string(node: Argument): string | null {
+    const seen = new Set<string>();
+    let value: Argument | null = node;
+    // A name that `$` exports stands for the global object, not for its value.
+    while (value?.type === 'Identifier' && !seen.has(value.name) && !this.#exported.has(value.name)) {
+      seen.add(value.name);
+      value = this.constant(value.name);
     }
-    const trace = this.trace(node, depth);
-    return trace?.kind === 'string' && trace.path.length === 0 ? trace.value : null;
+    return value?.type === 'Literal' && typeof value.value === 'string' ? value.value : null;
   }
 
   /** A property key: a string, or `@@name` for a well-known symbol. */
   key(node: Argument): string | null {
-    if (node === undefined || node.type === 'SpreadElement') {
-      return null;
-    }
-    const trace = this.trace(node, 0);
-    if (trace === null || trace.path.length > 0) {
-      return null;
-    }
-    if (trace.kind === 'string') {
-      return trace.value;
-    }
+    return this.string(node) ?? this.#symbolKey(node);
+  }
+
+  #symbolKey(node: Argument): string | null {
+    const trace = this.#traceArgument(node);
     if (
-      trace.kind === 'call' &&
-      trace.call.arguments.length === 1 &&
-      this.helper(trace.call.callee) === 'well-known-symbol'
+      trace?.kind !== 'call' ||
+      trace.path.length > 0 ||
+      trace.call.arguments.length !== 1 ||
+      this.helper(trace.call.callee) !== 'well-known-symbol'
     ) {
-      const name = this.string(trace.call.arguments[0]);
-      return name === null ? null : `@@${name}`;
+      return null;
     }
-    return null;
+    const name = this.string(trace.call.arguments[0]);
+    return name === null ? null : `@@${name}`;
   }
 
   /** `true` or `false` for a constant; `null` when the value is unknown. A missing argument is `false`. */
@@ -620,92 +584,152 @@ export class Scope {
 
   /** `resolving` holds the names whose values are being compared, so that a cycle of values ends. */
   #object(node: Argument, resolving: Set<string>): Target | null {
-    if (node === undefined || node.type === 'SpreadElement') {
-      return null;
-    }
-    const trace = this.trace(node, 0);
-    if (trace === null) {
-      return null;
-    }
-    let target: Target;
-    let path = trace.path;
-    switch (trace.kind) {
-      case 'values': {
-        // core-js assigns a constructor or a prototype in each branch of a check; all branches must agree.
-        if (resolving.has(trace.name) || resolving.size > MAX_DEPTH) {
-          return null;
-        }
-        resolving.add(trace.name);
-        let found: Target | null = null;
-        for (const value of this.#valuesOf(trace.name)) {
-          const next = this.#object(value, resolving);
-          if (next === null || (found !== null && !sameTarget(found, next))) {
-            found = null;
-            break;
-          }
-          found = next;
-        }
-        resolving.delete(trace.name);
-        if (found === null) {
-          return null;
-        }
-        target = found;
-        break;
-      }
+    const trace = this.#traceArgument(node);
+    switch (trace?.kind) {
+      case 'values':
+        return followPath(this.#agreed(trace.name, resolving), trace.path);
       case 'name':
-        target =
-          trace.name === 'globalThis' ? { kind: 'global' } : { kind: 'object', object: trace.name, prototype: false };
-        break;
-      case 'require': {
-        if (trace.directory !== 'internals') {
-          return null;
-        }
-        if (trace.name === 'global-this') {
-          target = { kind: 'global' };
-          break;
-        }
-        const property = path[0] === undefined ? undefined : `${trace.name}.${path[0]}`;
-        let key = property !== undefined && Object.hasOwn(INTERNAL_OBJECTS, property) ? property : undefined;
-        if (key === undefined) {
-          key = Object.hasOwn(INTERNAL_OBJECTS, trace.name) ? trace.name : undefined;
-        } else {
-          path = path.slice(1);
-        }
-        if (key === undefined) {
-          return null;
-        }
-        this.internalObjects.add(key);
-        const entry = INTERNAL_OBJECTS[key]!;
-        target = { kind: 'object', object: entry.object, prototype: entry.prototype };
-        break;
-      }
-      case 'call': {
-        // `getBuiltIn('X')` reads the global X; `collection('X', …)` returns the constructor X that it exports.
-        const name = this.string(trace.call.arguments[0]);
-        const helper = this.helper(trace.call.callee);
-        const known =
-          (helper === 'get-built-in' && trace.call.arguments.length === 1) ||
-          (helper === 'collection' && trace.call.arguments.length >= 1);
-        if (!known || name === null) {
-          return null;
-        }
-        target = { kind: 'object', object: name, prototype: false };
-        break;
-      }
-      case 'string':
+        return followPath(trace.name === 'globalThis' ? GLOBAL : constructorOf(trace.name), trace.path);
+      case 'require':
+        return this.#internalObject(trace);
+      case 'call':
+        return followPath(this.#builtIn(trace.call), trace.path);
+      default:
         return null;
     }
-    for (const property of path) {
-      if (target.kind === 'global') {
-        target = { kind: 'object', object: property, prototype: false };
-      } else if (!target.prototype && property === 'prototype') {
-        target = { ...target, prototype: true };
-      } else {
-        return null;
-      }
-    }
-    return target;
   }
+
+  /** core-js assigns a constructor or a prototype in each branch of a check; all branches must agree. */
+  #agreed(name: string, resolving: Set<string>): Target | null {
+    if (resolving.has(name) || resolving.size > MAX_DEPTH) {
+      return null;
+    }
+    resolving.add(name);
+    let found: Target | null = null;
+    for (const value of this.#valuesOf(name)) {
+      const next = this.#object(value, resolving);
+      if (next === null || (found !== null && !isDeepStrictEqual(found, next))) {
+        found = null;
+        break;
+      }
+      found = next;
+    }
+    resolving.delete(name);
+    return found;
+  }
+
+  #internalObject(trace: Extract<Trace, { kind: 'require' }>): Target | null {
+    if (trace.directory !== 'internals') {
+      return null;
+    }
+    if (trace.name === 'global-this') {
+      return followPath(GLOBAL, trace.path);
+    }
+    const [property, ...rest] = trace.path;
+    const withProperty = `${trace.name}.${property}`;
+    if (property !== undefined && Object.hasOwn(INTERNAL_OBJECTS, withProperty)) {
+      return this.#knownObject(withProperty, rest);
+    }
+    return Object.hasOwn(INTERNAL_OBJECTS, trace.name) ? this.#knownObject(trace.name, trace.path) : null;
+  }
+
+  #knownObject(key: string, path: readonly string[]): Target | null {
+    this.internalObjects.add(key);
+    const entry = INTERNAL_OBJECTS[key]!;
+    return followPath({ kind: 'object', object: entry.object, prototype: entry.prototype }, path);
+  }
+
+  /** `getBuiltIn('X')` reads the global X; `collection('X', …)` returns the constructor X that it exports. */
+  #builtIn(call: CallExpression): Target | null {
+    const name = this.string(call.arguments[0]);
+    const helper = this.helper(call.callee);
+    // A name needs a first argument, so `collection` needs no check of the count.
+    const known = (helper === 'get-built-in' && call.arguments.length === 1) || helper === 'collection';
+    return known && name !== null ? constructorOf(name) : null;
+  }
+}
+
+/** A place on the stack of `#references`: an expression, and the property read from it. */
+interface Reach {
+  node: Expression | Super;
+  property: string | undefined;
+}
+
+/** The expressions whose references an expression may hold, in the order that keeps the result stable. */
+function reaches({ node, property }: Reach): Reach[] {
+  switch (node.type) {
+    case 'MemberExpression':
+      return memberReach(node, property);
+    case 'ConditionalExpression':
+      return [node.consequent, node.alternate].map(branch => ({ node: branch, property }));
+    case 'LogicalExpression':
+      return [node.left, node.right].map(branch => ({ node: branch, property }));
+    case 'SequenceExpression':
+      return node.expressions.slice(-1).map(last => ({ node: last, property }));
+    case 'AssignmentExpression':
+      return [{ node: node.right, property }];
+    default:
+      return [];
+  }
+}
+
+function memberReach(node: MemberExpression, property: string | undefined): Reach[] {
+  return property === undefined && !node.computed && node.property.type === 'Identifier'
+    ? [{ node: node.object, property: node.property.name }]
+    : [];
+}
+
+/** A reference with the property read from it. A property of a property is not tracked. */
+function qualify(reference: string, property: string | undefined): string | null {
+  if (property === undefined) {
+    return reference;
+  }
+  return reference.includes('.') ? null : `${reference}.${property}`;
+}
+
+/** The callee and, for `f.call(…)` and `f.apply(…)`, the function `f`. */
+function callees(callee: Expression | Super): Array<Expression | Super> {
+  const isCallOrApply =
+    callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.property.type === 'Identifier' &&
+    (callee.property.name === 'call' || callee.property.name === 'apply');
+  return isCallOrApply ? [callee, callee.object] : [callee];
+}
+
+/** After `x = a.b = c`, `x` and `a.b` hold one object, and `a.b` says which. */
+function assignmentStep(node: AssignmentExpression): Step {
+  return node.operator === '=' && node.left.type === 'MemberExpression' ? { next: node.left } : { end: null };
+}
+
+/** `A && A.prototype` only checks that `A` exists; a definition needs an object, so the value is the right side. */
+function guardStep(node: LogicalExpression): Step {
+  const guarded =
+    node.operator === '&&' && node.right.type === 'MemberExpression' && sameName(node.left, memberBase(node.right));
+  return guarded ? { next: node.right } : { end: null };
+}
+
+function sameName(a: Expression | Super, b: Expression | Super): boolean {
+  return a.type === 'Identifier' && b.type === 'Identifier' && a.name === b.name;
+}
+
+function constructorOf(name: string): Target {
+  return { kind: 'object', object: name, prototype: false };
+}
+
+/** The object at the end of `path`: a global from the global object, or the prototype of a constructor. */
+function followPath(start: Target | null, path: readonly string[]): Target | null {
+  let target = start;
+  for (const property of path) {
+    if (target?.kind === 'global') {
+      target = constructorOf(property);
+    } else if (target?.prototype === false && property === 'prototype') {
+      target = { ...target, prototype: true };
+    } else {
+      return null;
+    }
+  }
+  return target;
 }
 
 class Collector {
@@ -742,13 +766,6 @@ class Collector {
       requires: { modules: [...this.#modules], internals: [...this.#internals] },
     };
   }
-}
-
-function sameTarget(a: Target, b: Target): boolean {
-  if (a.kind === 'global' || b.kind === 'global') {
-    return a.kind === b.kind;
-  }
-  return a.object === b.object && a.prototype === b.prototype;
 }
 
 /** The object at the start of a chain of member accesses: `A` for `A.prototype.x`. */
@@ -945,24 +962,19 @@ function sourceKeys(scope: Scope, result: Collector, source: ObjectExpression, n
   return keys;
 }
 
+/** The key and the value of a property whose key is written out: `{ a: 1 }` or `{ 'a': 1 }`. */
+function staticProperty(property: Property | SpreadElement): { key: string; value: Expression } | null {
+  if (property.type !== 'Property' || property.computed) {
+    return null;
+  }
+  const { key } = property;
+  const name = key.type === 'Identifier' ? key.name : key.type === 'Literal' ? String(key.value) : null;
+  return name === null ? null : { key: name, value: property.value };
+}
+
 /** The value of one option. A later duplicate key wins, as it does at run time. */
 export function option(options: ObjectExpression, name: string): Expression | undefined {
-  let value: Expression | undefined;
-  for (const property of options.properties) {
-    if (property.type !== 'Property' || property.computed) {
-      continue;
-    }
-    const key =
-      property.key.type === 'Identifier'
-        ? property.key.name
-        : property.key.type === 'Literal'
-          ? String(property.key.value)
-          : null;
-    if (key === name) {
-      value = property.value as Expression;
-    }
-  }
-  return value;
+  return options.properties.map(staticProperty).findLast(property => property?.key === name)?.value;
 }
 
 /**

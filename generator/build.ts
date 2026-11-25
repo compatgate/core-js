@@ -1,10 +1,17 @@
 import { checkComments } from './comments.ts';
 import { analyzeDependencies, pickEntry } from './dependencies.ts';
 import { findIds } from './ids.ts';
-import { COMMENT_EXCEPTIONS, INTERNAL_OBJECTS, MANUAL_PAIRS, NOT_FEATURES, SHARED_SUBMODULES } from './lists.ts';
-import { readModules } from './modules.ts';
+import {
+  COMMENT_EXCEPTIONS,
+  INTERNAL_OBJECTS,
+  MANUAL_PAIRS,
+  NOT_FEATURES,
+  SHARED_SUBMODULES,
+  type ManualPair,
+} from './lists.ts';
+import { readModules, type ModuleInfo } from './modules.ts';
 import { GenerationError } from './errors.ts';
-import type { FeatureRow, Table } from '../src/table.ts';
+import type { Table } from '../src/table.ts';
 import type { CoreJs } from './types.ts';
 
 export interface Lists {
@@ -37,55 +44,80 @@ export function buildTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Table {
  * so that one run shows everything to fix.
  */
 export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Generation {
-  const notFeatures = lists.notFeatures ?? NOT_FEATURES;
-  const manual = lists.manual ?? MANUAL_PAIRS;
-  const { modules, problems, internalObjects, reachedBy } = readModules(coreJs, manual, notFeatures);
-  for (const key of Object.keys(lists.internalObjects ?? INTERNAL_OBJECTS)) {
-    if (!internalObjects.has(key)) {
-      problems.push(`INTERNAL_OBJECTS entry ${key} resolves no object of any module: remove it`);
-    }
+  const {
+    notFeatures = NOT_FEATURES,
+    manual = MANUAL_PAIRS,
+    comments = COMMENT_EXCEPTIONS,
+    internalObjects = INTERNAL_OBJECTS,
+    sharedSubmodules = SHARED_SUBMODULES,
+  } = lists;
+  const read = readModules(coreJs, manual, notFeatures);
+  const owned = featureModules(coreJs, read.modules, manual, notFeatures, bcd.ids);
+  const problems = [
+    ...read.problems,
+    ...staleKeys(
+      internalObjects,
+      read.internalObjects,
+      key => `INTERNAL_OBJECTS entry ${key} resolves no object of any module: remove it`,
+    ),
+    ...checkSharedSubmodules(read.reachedBy, sharedSubmodules),
+    ...checkComments(coreJs, read.modules, comments),
+    ...staleKeys(
+      notFeatures,
+      read.modules,
+      name => `NOT_FEATURES entry for ${name}, which is not a module of data.json: remove it`,
+    ),
+    ...owned.problems,
+  ];
+  if (problems.length > 0) {
+    throw new GenerationError(problems);
   }
-  problems.push(...checkSharedSubmodules(reachedBy, lists.sharedSubmodules ?? SHARED_SUBMODULES));
-  problems.push(...checkComments(coreJs, modules, lists.comments ?? COMMENT_EXCEPTIONS));
 
-  for (const name of Object.keys(notFeatures)) {
-    if (!modules.has(name)) {
-      problems.push(`NOT_FEATURES entry for ${name}, which is not a module of data.json: remove it`);
-    }
-  }
+  const analysis = analyzeDependencies(coreJs, read.modules);
+  return {
+    table: {
+      coreJs: coreJs.version,
+      bcd: bcd.version,
+      features: rows(owned.modules, analysis.dependencies, coreJs.modules),
+    },
+    freeIdentifiers: analysis.freeIdentifiers,
+    unresolvedReads: analysis.unresolvedReads,
+  };
+}
 
-  const owners = new Map<string, string[]>();
-  for (const name of coreJs.modules) {
-    const info = modules.get(name);
-    if (info === undefined) {
-      continue;
-    }
-    const ids = new Set<string>();
-    const pair = Object.hasOwn(manual, name) ? manual[name] : undefined;
-    if (pair?.ids !== undefined) {
-      for (const id of pair.ids) {
-        if (bcd.ids.has(id)) {
-          ids.add(id);
-        } else {
-          problems.push(`manual id ${id} of ${name} is not in BCD: update MANUAL_PAIRS`);
-        }
-      }
-    }
-    if (pair?.ids === undefined) {
-      for (const triple of info.triples) {
-        for (const id of findIds(triple, bcd.ids)) {
-          ids.add(id);
-        }
-      }
-    }
+/** A module of `data.json` that polyfills features, and their BCD ids. */
+interface FeatureModule {
+  name: string;
+  ids: ReadonlySet<string>;
+}
 
+/** The keys of a list that `used` does not have, each as a stale-entry problem. */
+function staleKeys(list: object, used: { has(key: string): boolean }, problem: (key: string) => string): string[] {
+  return Object.keys(list)
+    .filter(key => !used.has(key))
+    .map(problem);
+}
+
+/** The modules that polyfill features, in the order of `data.json`, and the problems of their ids. */
+function featureModules(
+  coreJs: CoreJs,
+  modules: ReadonlyMap<string, ModuleInfo>,
+  manual: typeof MANUAL_PAIRS,
+  notFeatures: typeof NOT_FEATURES,
+  bcdIds: ReadonlySet<string>,
+): { modules: FeatureModule[]; problems: string[] } {
+  const result: FeatureModule[] = [];
+  const problems: string[] = [];
+  for (const [name, info] of modules) {
+    const own = idsOf(name, info, Object.hasOwn(manual, name) ? manual[name] : undefined, bcdIds);
+    problems.push(...own.problems);
     if (Object.hasOwn(notFeatures, name)) {
-      if (ids.size > 0) {
-        problems.push(`NOT_FEATURES entry for ${name}, which defines ${[...ids].join(', ')}: remove it`);
+      if (own.ids.size > 0) {
+        problems.push(`NOT_FEATURES entry for ${name}, which defines ${[...own.ids].join(', ')}: remove it`);
       }
       continue;
     }
-    if (ids.size === 0) {
+    if (own.ids.size === 0) {
       problems.push(
         `module ${name} without a feature: no triple has a BCD id; add a manual pair or a NOT_FEATURES entry`,
       );
@@ -94,54 +126,64 @@ export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Gene
     if (pickEntry(name, coreJs.entries) === undefined) {
       problems.push(`module ${name} without an entry point in core-js/stable or core-js/actual`);
     }
-    for (const id of ids) {
-      const list = owners.get(id);
-      if (list === undefined) {
-        owners.set(id, [name]);
-      } else {
-        list.push(name);
-      }
-    }
+    result.push({ name, ids: own.ids });
   }
+  return { modules: result, problems };
+}
 
-  if (problems.length > 0) {
-    throw new GenerationError(problems);
+/** The BCD ids of one module: the ids of its manual pair if it has them, else the ids of its parsed triples. */
+function idsOf(
+  name: string,
+  info: ModuleInfo,
+  pair: ManualPair | undefined,
+  bcdIds: ReadonlySet<string>,
+): { ids: Set<string>; problems: string[] } {
+  if (pair?.ids === undefined) {
+    return { ids: new Set(info.triples.flatMap(triple => findIds(triple, bcdIds))), problems: [] };
   }
-
-  const analysis = analyzeDependencies(coreJs, modules);
-  const order = new Map(coreJs.modules.map((name, index) => [name, index]));
-  const features: Array<[string, FeatureRow]> = [];
-  for (const [id, own] of owners) {
-    const ownSet = new Set(own);
-    const dependencies = new Set<string>();
-    for (const name of own) {
-      for (const dependency of analysis.dependencies.get(name) ?? []) {
-        if (!ownSet.has(dependency)) {
-          dependencies.add(dependency);
-        }
-      }
-    }
-    features.push([
-      id,
-      {
-        modules: own,
-        dependencies: [...dependencies].sort((a, b) => order.get(a)! - order.get(b)!),
-      },
-    ]);
-  }
-  // `<` on strings compares UTF-16 code units, so the order does not depend on the locale.
-  features.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-
   return {
-    table: {
-      coreJs: coreJs.version,
-      bcd: bcd.version,
-      // `fromEntries` defines own properties, so an id such as `__proto__` stays a key.
-      features: Object.fromEntries(features),
-    },
-    freeIdentifiers: analysis.freeIdentifiers,
-    unresolvedReads: analysis.unresolvedReads,
+    ids: new Set(pair.ids.filter(id => bcdIds.has(id))),
+    problems: pair.ids
+      .filter(id => !bcdIds.has(id))
+      .map(id => `manual id ${id} of ${name} is not in BCD: update MANUAL_PAIRS`),
   };
+}
+
+/** The rows of the table: one per id, sorted by id. */
+function rows(
+  modules: readonly FeatureModule[],
+  dependencies: ReadonlyMap<string, readonly string[]>,
+  order: readonly string[],
+): Table['features'] {
+  // The default sort compares UTF-16 code units, so the order does not depend on the locale.
+  const ids = [...new Set(modules.flatMap(module => [...module.ids]))].sort();
+  // `fromEntries` defines own properties, so an id such as `__proto__` stays a key.
+  return Object.fromEntries(
+    ids.map(id => {
+      const own = modules.filter(module => module.ids.has(id)).map(module => module.name);
+      return [id, { modules: own, dependencies: rowDependencies(own, dependencies, order) }];
+    }),
+  );
+}
+
+/**
+ * The dependencies of the modules of one row that are not in the row. Each module has its own list, so the union
+ * takes the order of `data.json` from `order`.
+ */
+function rowDependencies(
+  own: readonly string[],
+  dependencies: ReadonlyMap<string, readonly string[]>,
+  order: readonly string[],
+): string[] {
+  const needed = new Set<string>();
+  for (const [name, list] of dependencies) {
+    if (own.includes(name)) {
+      for (const dependency of list) {
+        needed.add(dependency);
+      }
+    }
+  }
+  return order.filter(name => needed.has(name) && !own.includes(name));
 }
 
 /**
@@ -162,12 +204,11 @@ function checkSharedSubmodules(
     }
   }
   for (const submodule of Object.keys(shared)) {
-    const modules = reachedBy.get(submodule) ?? [];
-    if (modules.length < 2) {
-      problems.push(
-        `SHARED_SUBMODULES entry for ${submodule}, which ${modules.length === 0 ? 'no module' : `only ${modules[0]}`} ` +
-          'requires: remove it',
-      );
+    const modules = reachedBy.get(submodule);
+    if (modules === undefined) {
+      problems.push(`SHARED_SUBMODULES entry for ${submodule}, which no module requires: remove it`);
+    } else if (modules.length < 2) {
+      problems.push(`SHARED_SUBMODULES entry for ${submodule}, which only ${modules.join(', ')} requires: remove it`);
     }
   }
   return problems;

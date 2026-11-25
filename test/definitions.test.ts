@@ -682,3 +682,329 @@ test('the internal objects that resolve an object are listed', () => {
     defineBuiltIn(IteratorPrototype, 'x', function () {});`;
   assert.deepEqual(findDefinitions(src).internalObjects, ['iterators-core.IteratorPrototype']);
 });
+
+test('only the global require with one path is a require', () => {
+  for (const src of [
+    `load('../modules/es.map.constructor');`,
+    `require('../modules/es.map.group-by', 1);`,
+    `require();`,
+    `var require = load; require('../internals/export');`,
+  ]) {
+    assert.deepEqual(findDefinitions(src).requires, { modules: [], internals: [] }, src);
+  }
+});
+
+test('a key that names itself through a computed member goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var KEY = O[KEY];
+    defineBuiltIn(Array.prototype, KEY, function () {});`,
+    /^line 3: defineBuiltIn with a key that is not a constant$/,
+  );
+});
+
+test('a name that names itself goes to unresolved', () => {
+  assertOneUnresolved(
+    `var setSpecies = require('../internals/set-species');
+    var A = B;
+    var B = A;
+    setSpecies(A);`,
+    /^line 4: setSpecies with a name that is not a constant$/,
+  );
+});
+
+test('a guard other than A && A.prototype goes to unresolved', () => {
+  for (const guard of [
+    'Array || Array.prototype',
+    'FLAG.x && getBuiltIn("Array").prototype',
+    'Array && getBuiltIn("Array").prototype',
+    'Array && Array',
+  ]) {
+    assertOneUnresolved(
+      `var defineBuiltIn = require('../internals/define-built-in');
+    var getBuiltIn = require('../internals/get-built-in');
+    var P = ${guard};
+    defineBuiltIn(P, 'at', function () {});`,
+      /^line 4: defineBuiltIn with an object that is not a constant$/,
+    );
+  }
+});
+
+test('a chained assignment to a name goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var P = Q = Array.prototype;
+    defineBuiltIn(P, 'at', function () {});`,
+    /^line 3: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+test('a missing argument goes to unresolved', () => {
+  const result = findDefinitions(`var $ = require('../internals/export');
+    var defineBuiltIn = require('../internals/define-built-in');
+    var defineBuiltIns = require('../internals/define-built-ins');
+    var setSpecies = require('../internals/set-species');
+    var setToStringTag = require('../internals/set-to-string-tag');
+    $();
+    $({ target: 'Array' });
+    defineBuiltIn();
+    defineBuiltIn(Array.prototype);
+    defineBuiltIns(Array.prototype);
+    setSpecies();
+    setToStringTag();`);
+  assert.deepEqual(result.triples, []);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    [
+      'line 6: $ with options that are not an object literal',
+      'line 7: $ with a source that is not an object literal',
+      'line 8: defineBuiltIn with an object that is not a constant',
+      'line 9: defineBuiltIn with a key that is not a constant',
+      'line 10: defineBuiltIns with a source that is not an object literal',
+      'line 11: setSpecies with a name that is not a constant',
+      'line 12: setToStringTag with an object that is not a constant',
+    ],
+  );
+});
+
+test('a spread argument goes to unresolved', () => {
+  const result = findDefinitions(`var defineBuiltIn = require('../internals/define-built-in');
+    var setSpecies = require('../internals/set-species');
+    defineBuiltIn(...args);
+    defineBuiltIn(Array.prototype, ...keys);
+    setSpecies(...names);`);
+  assert.deepEqual(result.triples, []);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    [
+      'line 3: defineBuiltIn with an object that is not a constant',
+      'line 4: defineBuiltIn with a key that is not a constant',
+      'line 5: setSpecies with a name that is not a constant',
+    ],
+  );
+});
+
+test('a member of a string is not a key', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    defineBuiltIn(Array.prototype, 'at'.name, function () {});`,
+    /^line 2: defineBuiltIn with a key that is not a constant$/,
+  );
+});
+
+test('an empty string is a key', () => {
+  const src = `var defineBuiltIn = require('../internals/define-built-in');
+    defineBuiltIn(Array.prototype, '', function () {});`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'Array', member: '' }]);
+});
+
+test('$ reads undefined, strings and literal keys in its options', () => {
+  const src = `var $ = require('../internals/export');
+    var YES = 'yes';
+    var NO = '';
+    $({ target: 'Array', stat: undefined }, { at: function () {} });
+    $({ target: 'Array', stat: YES }, { of: function () {} });
+    $({ target: 'Array', stat: NO }, { with: function () {} });
+    $({ 'target': 'Object', 'stat': true }, { groupBy: function () {} });`;
+  assert.deepEqual(findDefinitions(src).triples, [
+    { kind: 'proto', object: 'Array', member: 'at' },
+    { kind: 'static', object: 'Array', member: 'of' },
+    { kind: 'proto', object: 'Array', member: 'with' },
+    { kind: 'static', object: 'Object', member: 'groupBy' },
+  ]);
+});
+
+test('a declared undefined is not the undefined value', () => {
+  assertOneUnresolved(
+    `var $ = require('../internals/export');
+    var undefined = 1;
+    $({ target: 'Array', stat: undefined }, { at: function () {} });`,
+    /^line 3: \$ with a global or stat option that is not a constant$/,
+  );
+});
+
+test('$ with an unknown stat goes to unresolved', () => {
+  assertOneUnresolved(
+    `var $ = require('../internals/export');
+    $({ target: 'Array', stat: STAT }, { at: function () {} });`,
+    /^line 2: \$ with a global or stat option that is not a constant$/,
+  );
+});
+
+test('a name that a pattern, a function, a class or a catch declares goes to unresolved', () => {
+  for (const declaration of [
+    'var { a: P } = O;',
+    'var { ...P } = O;',
+    'var [, P] = O;',
+    'var [...P] = O;',
+    'var [P = 1] = O;',
+    'function f({ x: [P] }) {}',
+    'var f = (P) => P;',
+    'function P() {}',
+    'class P {}',
+    'try {} catch (P) {}',
+    '({ P } = O);',
+  ]) {
+    assertOneUnresolved(
+      `var defineBuiltIn = require('../internals/define-built-in');
+    ${declaration}
+    P = Array.prototype;
+    defineBuiltIn(P, 'at', function () {});`,
+      /^line 4: defineBuiltIn with an object that is not a constant$/,
+    );
+  }
+});
+
+test('a member in a pattern declares no name', () => {
+  const src = `var defineBuiltIn = require('../internals/define-built-in');
+    [O.P] = list;
+    P = Array.prototype;
+    defineBuiltIn(P, 'at', function () {});`;
+  assert.deepEqual(findDefinitions(src).triples, [{ kind: 'proto', object: 'Array', member: 'at' }]);
+});
+
+test('the values of a name must agree on the global object', () => {
+  const result = findDefinitions(`var defineBuiltIn = require('../internals/define-built-in');
+    var G = globalThis;
+    if (FLAG) G = require('../internals/global-this');
+    defineBuiltIn(G, 'self', {});
+    var P = globalThis;
+    if (FLAG) P = Array;
+    defineBuiltIn(P, 'at', function () {});
+    var Q = Array;
+    if (FLAG) Q = globalThis;
+    defineBuiltIn(Q, 'at', function () {});`);
+  assert.deepEqual(result.triples, [{ kind: 'global', name: 'self' }]);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    [
+      'line 7: defineBuiltIn with an object that is not a constant',
+      'line 10: defineBuiltIn with an object that is not a constant',
+    ],
+  );
+});
+
+test('a name that $ exports as a global is not a string constant', () => {
+  const result = findDefinitions(`var $ = require('../internals/export');
+    var setSpecies = require('../internals/set-species');
+    var NAME = 'Map';
+    setSpecies(NAME);
+    $({ global: true }, { Name: NAME });`);
+  assert.deepEqual(result.triples, [{ kind: 'global', name: 'Name' }]);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    ['line 4: setSpecies with a name that is not a constant'],
+  );
+});
+
+test('a symbol key needs one constant name and no member after the call', () => {
+  const result = findDefinitions(`var defineBuiltIn = require('../internals/define-built-in');
+    var wellKnownSymbol = require('../internals/well-known-symbol');
+    defineBuiltIn(Array.prototype, wellKnownSymbol('iterator').description, function () {});
+    defineBuiltIn(Array.prototype, wellKnownSymbol(), function () {});
+    defineBuiltIn(Array.prototype, wellKnownSymbol('iterator', 1), function () {});
+    defineBuiltIn(Array.prototype, wellKnownSymbol(NAME), function () {});
+    defineBuiltIn(Array.prototype, Symbol('iterator'), function () {});`);
+  assert.deepEqual(result.triples, []);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    [3, 4, 5, 6, 7].map(line => `line ${line}: defineBuiltIn with a key that is not a constant`),
+  );
+});
+
+test('a global export reads written-out keys and skips the others', () => {
+  const result = findDefinitions(`var $ = require('../internals/export');
+    var defineBuiltIn = require('../internals/define-built-in');
+    var C = function () {};
+    var D = function () {};
+    defineBuiltIn(C, 'x', function () {});
+    defineBuiltIn(D, 'y', function () {});
+    $({ global: true }, { 'Quoted': C, [KEY]: D, ...rest });`);
+  assert.deepEqual(result.triples, [
+    { kind: 'static', object: 'Quoted', member: 'x' },
+    { kind: 'global', name: 'Quoted' },
+  ]);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    [
+      'line 6: defineBuiltIn with an object that is not a constant',
+      'line 7: $ with a source key that is not a constant',
+      'line 7: $ with a source key that is not a constant',
+    ],
+  );
+});
+
+test('a member after a helper or a computed member of a helper file is not a helper call', () => {
+  const result = findDefinitions(`var core = require('../internals/array-buffer-view-core');
+    core.exportTypedArrayMethod.x('at', function () {});
+    core[exportTypedArrayMethod]('at', function () {});`);
+  assert.deepEqual(result.triples, []);
+  assert.deepEqual(result.unresolved, []);
+});
+
+test('a helper behind a comma goes to unresolved', () => {
+  assertOneUnresolved(
+    `var define = (0, 1, require('../internals/define-built-in'));
+    define(Array.prototype, 'at', function () {});`,
+    /^line 2: defineBuiltIn with a helper that is not a constant$/,
+  );
+});
+
+test('a cycle of names with several values goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    var A, B;
+    A = B;
+    B = A;
+    if (FLAG) A = Array.prototype;
+    defineBuiltIn(A, 'at', function () {});`,
+    /^line 6: defineBuiltIn with an object that is not a constant$/,
+  );
+});
+
+/** `P0 = P1, P1 = P2, …`: a chain of names with several values that ends in `Array.prototype`. */
+function chainOfValues(length: number): string {
+  const names = Array.from({ length }, (_, index) => `P${index}`);
+  const assignments = names.map((name, index) => `${name} = ${names[index + 1] ?? 'Array.prototype'};`);
+  return `var defineBuiltIn = require('../internals/define-built-in');
+    var ${names.join(', ')};
+    ${assignments.join('\n')}
+    defineBuiltIn(P0, 'at', function () {});`;
+}
+
+test('a chain of 33 names with several values resolves and a longer one does not', () => {
+  assert.deepEqual(findDefinitions(chainOfValues(33)).triples, [{ kind: 'proto', object: 'Array', member: 'at' }]);
+  const longer = findDefinitions(chainOfValues(34));
+  assert.deepEqual(longer.triples, []);
+  assert.equal(longer.unresolved.length, 1);
+});
+
+test('only getBuiltIn and collection name an object by their argument', () => {
+  const result = findDefinitions(`var defineBuiltIn = require('../internals/define-built-in');
+    var getBuiltIn = require('../internals/get-built-in');
+    var collection = require('../internals/collection');
+    defineBuiltIn(load('Array'), 'a', function () {});
+    defineBuiltIn(load('Array', 1), 'b', function () {});
+    defineBuiltIn(getBuiltIn(NAME).prototype, 'c', function () {});
+    defineBuiltIn(getBuiltIn('Array', 1), 'd', function () {});
+    defineBuiltIn(collection('Set'), 'e', function () {});`);
+  assert.deepEqual(result.triples, [
+    { kind: 'static', object: 'Set', member: 'e' },
+    { kind: 'global', name: 'Set' },
+  ]);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    [4, 5, 6, 7].map(line => `line ${line}: defineBuiltIn with an object that is not a constant`),
+  );
+});
+
+test('a member other than prototype goes to unresolved', () => {
+  const result = findDefinitions(`var defineBuiltIn = require('../internals/define-built-in');
+    defineBuiltIn(Array.from, 'x', function () {});
+    defineBuiltIn(Array.prototype.prototype, 'x', function () {});`);
+  assert.deepEqual(result.triples, []);
+  assert.deepEqual(
+    result.unresolved.map(item => item.message),
+    [2, 3].map(line => `line ${line}: defineBuiltIn with an object that is not a constant`),
+  );
+});

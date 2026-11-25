@@ -81,6 +81,7 @@ const READ_CASES = {
     for (;;) { break; } function f() { return new.target; }`,
   'class member': `class C { Iterator() {} static Iterator = 1; }`,
   'computed key': `var o = { [Iterator]: 1 }; class C { [Iterator]() {} }`,
+  'member of a member': `var globalThis = require('../internals/global-this'); globalThis.Iterator.prototype;`,
   'private member': `class C { #Iterator; m() { return globalThis.#Iterator; } }`,
   '$ without options': `var $ = require('../internals/export'); $();`,
   'other helper': `var isCallable = require('../internals/is-callable'); isCallable('Iterator');`,
@@ -140,6 +141,10 @@ test('a label, a class member or a meta property is not a free read', () => {
 
 test('a computed key is a free read', () => {
   assert.deepEqual(freeReads([fileOf('computed key')]), new Set(['Iterator']));
+});
+
+test('a member of a member of globalThis is not a read', () => {
+  assert.deepEqual(readsOf('member of a member'), new Set(['Iterator']));
 });
 
 test('a call of $ without options reads nothing', () => {

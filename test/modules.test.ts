@@ -67,6 +67,11 @@ test('esnext modules without an owner are ignored', () => {
   assert.equal(collectModules(coreJs, {}).size, 0);
 });
 
+test('a file of modules/ other than JavaScript is not a submodule', () => {
+  const coreJs = coreJsFixture({ 'modules/es.notes.md': `` }, { modules: [] });
+  assert.equal(collectModules(coreJs, {}).size, 0);
+});
+
 const pairs = coreJsFixture({
   'modules/es.a.js': `var $ = require('../internals/export');
 var defineWellKnownSymbol = require('../internals/well-known-symbol-define');

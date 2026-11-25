@@ -81,6 +81,7 @@ const READ_CASES = {
     for (;;) { break; } function f() { return new.target; }`,
   'class member': `class C { Iterator() {} static Iterator = 1; }`,
   'computed key': `var o = { [Iterator]: 1 }; class C { [Iterator]() {} }`,
+  'private member': `class C { #Iterator; m() { return globalThis.#Iterator; } }`,
   '$ without options': `var $ = require('../internals/export'); $();`,
   'other helper': `var isCallable = require('../internals/is-callable'); isCallable('Iterator');`,
   'member of another global': `self.Iterator;`,
@@ -146,7 +147,12 @@ test('a call of $ without options reads nothing', () => {
 });
 
 test('only globalThis and the reading helpers name a read global', () => {
-  for (const form of ['other helper', 'member of another global', 'member of another internal'] as const) {
+  for (const form of [
+    'other helper',
+    'member of another global',
+    'member of another internal',
+    'private member',
+  ] as const) {
     assert.ok(!readsOf(form).has('Iterator'), form);
   }
 });

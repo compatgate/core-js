@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { parse, type Expression, type Node } from 'acorn';
+import {
+  getLineInfo,
+  parse,
+  type AnyNode,
+  type CallExpression,
+  type Expression,
+  type MemberExpression,
+  type Node,
+} from 'acorn';
 import { collectNodes, option, Scope } from './definitions.ts';
 import type { ModuleInfo } from './modules.ts';
 import type { CoreJs, Entry } from './types.ts';
@@ -23,19 +31,11 @@ const ENTRY_PREFIXES = ['core-js/stable/', 'core-js/actual/'];
 /** The smallest entry of the first namespace that contains the module; a shorter path breaks a tie in size. */
 export function pickEntry(module: string, entries: CoreJs['entries']): Entry | undefined {
   for (const prefix of ENTRY_PREFIXES) {
-    let best: Entry | undefined;
-    for (const [entryPath, modules] of Object.entries(entries)) {
-      if (!entryPath.startsWith(prefix) || !modules.includes(module)) {
-        continue;
-      }
-      if (
-        best === undefined ||
-        modules.length < best.modules.length ||
-        (modules.length === best.modules.length && entryPath.length < best.path.length)
-      ) {
-        best = { path: entryPath, modules };
-      }
-    }
+    // The sort is stable: of two entries equal in size and path length, the first one of `entries` wins.
+    const [best] = Object.entries(entries)
+      .filter(([entryPath, modules]) => entryPath.startsWith(prefix) && modules.includes(module))
+      .map(([entryPath, modules]) => ({ path: entryPath, modules }))
+      .sort((a, b) => a.modules.length - b.modules.length || a.path.length - b.path.length);
     if (best !== undefined) {
       return best;
     }
@@ -84,91 +84,117 @@ function collectReads(files: readonly string[], cache: Map<string, FileReads>, k
 }
 
 function fileReads(source: string): FileReads {
-  const nodes = collectNodes(parse(source, { ecmaVersion: 'latest', sourceType: 'script', locations: true }));
+  const nodes = collectNodes(parse(source, { ecmaVersion: 'latest', sourceType: 'script' }));
   const scope = new Scope(nodes);
-
-  // Identifiers in these places are names of properties or labels, not references to a variable.
-  const notReferences = new Set<Node>();
-  for (const node of nodes) {
-    switch (node.type) {
-      case 'MemberExpression':
-        if (!node.computed) {
-          notReferences.add(node.property);
-        }
-        break;
-      case 'Property':
-      case 'MethodDefinition':
-      case 'PropertyDefinition':
-        if (!node.computed) {
-          notReferences.add(node.key);
-        }
-        break;
-      case 'LabeledStatement':
-      case 'BreakStatement':
-      case 'ContinueStatement':
-        if (node.label) {
-          notReferences.add(node.label);
-        }
-        break;
-      case 'MetaProperty':
-        notReferences.add(node.meta);
-        notReferences.add(node.property);
-        break;
-    }
-  }
-
-  const names = new Set<string>();
-  const free = new Set<string>();
+  const helper = new Set<string>();
   const unresolved: Array<{ start: number; detail: string }> = [];
-  const add = (name: string | null, node: Node, form: string): void => {
-    if (name === null) {
-      const detail = `line ${node.loc?.start.line ?? 0}: ${form} with a name that is not a constant`;
-      unresolved.push({ start: node.start, detail });
-    } else {
-      names.add(name);
-    }
-  };
   for (const node of nodes) {
-    switch (node.type) {
-      case 'Identifier':
-        if (!notReferences.has(node) && !scope.declares(node.name)) {
-          free.add(node.name);
-        }
-        break;
-      case 'CallExpression': {
-        const helper = scope.helper(node.callee);
-        if (helper === 'export') {
-          const [options] = node.arguments;
-          const target = options?.type === 'ObjectExpression' ? option(options, 'target') : undefined;
-          if (target !== undefined) {
-            add(scope.string(target), node, '$ target');
-          }
-        } else if (helper !== null && READ_HELPERS.has(helper)) {
-          add(scope.string(node.arguments[0]), node, helper);
-        }
-        break;
-      }
-      case 'MemberExpression': {
-        const base = scope.trace(node.object, 0);
-        const isGlobalThis =
-          base !== null &&
-          base.path.length === 0 &&
-          ((base.kind === 'name' && base.name === 'globalThis') ||
-            (base.kind === 'require' && base.directory === 'internals' && base.name === 'global-this'));
-        if (isGlobalThis) {
-          if (node.computed) {
-            add(scope.string(node.property as Expression), node, 'globalThis[…]');
-          } else if (node.property.type === 'Identifier') {
-            names.add(node.property.name);
-          }
-        }
-        break;
-      }
+    const site = readSite(node, scope);
+    if (site === undefined) {
+      continue;
+    }
+    if (site.name === null) {
+      const { line } = getLineInfo(source, node.start);
+      unresolved.push({ start: node.start, detail: `line ${line}: ${site.form} with a name that is not a constant` });
+    } else {
+      helper.add(site.name);
     }
   }
   // The node list comes from a stack walk; the warnings keep the order of the file.
   unresolved.sort((a, b) => a.start - b.start);
-  return { helper: names, free, unresolved: [...new Set(unresolved.map(item => item.detail))] };
+  return { helper, free: freeNames(nodes, scope), unresolved: [...new Set(unresolved.map(item => item.detail))] };
+}
+
+/** Identifiers that no file declares, outside property keys, members and labels. */
+function freeNames(nodes: readonly AnyNode[], scope: Scope): Set<string> {
+  const notReferences = new Set(nodes.flatMap(nonReferences));
+  const free = new Set<string>();
+  for (const node of nodes) {
+    if (node.type === 'Identifier' && !notReferences.has(node) && !scope.declares(node.name)) {
+      free.add(node.name);
+    }
+  }
+  return free;
+}
+
+/** The identifiers of the node that name a property or a label, not a variable. */
+function nonReferences(node: AnyNode): Node[] {
+  switch (node.type) {
+    case 'MemberExpression':
+      return node.computed ? [] : [node.property];
+    case 'Property':
+    case 'MethodDefinition':
+    case 'PropertyDefinition':
+      return node.computed ? [] : [node.key];
+    default:
+      return labelNames(node);
+  }
+}
+
+/** Labels and the words of `new.target` and `import.meta`. */
+function labelNames(node: AnyNode): Node[] {
+  switch (node.type) {
+    case 'LabeledStatement':
+    case 'BreakStatement':
+    case 'ContinueStatement':
+      return node.label ? [node.label] : [];
+    case 'MetaProperty':
+      return [node.meta, node.property];
+    default:
+      return [];
+  }
+}
+
+/** A read of a global: its name, or `null` when the parser cannot compute it, and the form for the warning. */
+interface ReadSite {
+  name: string | null;
+  form: string;
+}
+
+function readSite(node: AnyNode, scope: Scope): ReadSite | undefined {
+  switch (node.type) {
+    case 'CallExpression':
+      return callRead(node, scope);
+    case 'MemberExpression':
+      return memberRead(node, scope);
+    default:
+      return undefined;
+  }
+}
+
+/** `getBuiltIn('X')` and its siblings, or the target of `$`. */
+function callRead(call: CallExpression, scope: Scope): ReadSite | undefined {
+  const helper = scope.helper(call.callee);
+  if (helper === 'export') {
+    const [options] = call.arguments;
+    const target = options?.type === 'ObjectExpression' ? option(options, 'target') : undefined;
+    return target === undefined ? undefined : { name: scope.string(target), form: '$ target' };
+  }
+  if (helper !== null && READ_HELPERS.has(helper)) {
+    return { name: scope.string(call.arguments[0]), form: helper };
+  }
+  return undefined;
+}
+
+/** `globalThis.X` or `globalThis[x]`, through the global or the core-js file. */
+function memberRead(member: MemberExpression, scope: Scope): ReadSite | undefined {
+  if (!isGlobalThis(scope.trace(member.object, 0))) {
+    return undefined;
+  }
+  if (member.computed) {
+    return { name: scope.string(member.property as Expression), form: 'globalThis[…]' };
+  }
+  return member.property.type === 'Identifier' ? { name: member.property.name, form: 'globalThis.' } : undefined;
+}
+
+function isGlobalThis(base: ReturnType<Scope['trace']>): boolean {
+  if (base === null || base.path.length > 0) {
+    return false;
+  }
+  return (
+    (base.kind === 'name' && base.name === 'globalThis') ||
+    (base.kind === 'require' && base.directory === 'internals' && base.name === 'global-this')
+  );
 }
 
 /** Each global name and the modules with a `global` triple of it, in the order of the map. */
@@ -214,88 +240,118 @@ export interface DependencyAnalysis {
   unresolvedReads: string[];
 }
 
+/** What the analysis reads: one cache of parsed files for all its steps. */
+interface Sources {
+  coreJs: CoreJs;
+  modules: ReadonlyMap<string, ModuleInfo>;
+  byGlobal: ReadonlyMap<string, readonly string[]>;
+  cache: Map<string, FileReads>;
+}
+
 /** `dependencies` and the warnings about them, from one parse of each file. */
 export function analyzeDependencies(coreJs: CoreJs, modules: ReadonlyMap<string, ModuleInfo>): DependencyAnalysis {
-  const cache = new Map<string, FileReads>();
-  const byGlobal = definers(modules);
-  const direct = new Map<string, readonly string[]>();
+  const sources: Sources = { coreJs, modules, byGlobal: definers(modules), cache: new Map() };
+  const closed = closedDependencies(sources);
+  return {
+    dependencies: closed,
+    freeIdentifiers: freeIdentifierWarnings(sources, closed),
+    unresolvedReads: unresolvedReadWarnings(sources),
+  };
+}
 
-  const directOf = (name: string): readonly string[] => {
-    let found = direct.get(name);
-    if (found !== undefined) {
-      return found;
-    }
-    const info = modules.get(name);
-    const entry = pickEntry(name, coreJs.entries);
-    const result = new Set<string>();
-    if (info !== undefined && entry !== undefined) {
-      const inEntry = new Set(entry.modules);
-      for (const global of collectReads(info.files, cache, 'helper')) {
-        for (const definer of byGlobal.get(global) ?? []) {
-          if (definer !== name && inEntry.has(definer)) {
-            result.add(definer);
-          }
-        }
+/** A global that the files of a module read, and another module of the module's entry that defines it. */
+interface EntryDefiner {
+  global: string;
+  definer: string;
+  entry: Entry;
+}
+
+/** The definers in the entry of `name` of the globals that the files of `name` read in the form `kind`. */
+function entryDefiners(sources: Sources, name: string, kind: 'helper' | 'free'): EntryDefiner[] {
+  const info = sources.modules.get(name);
+  const entry = pickEntry(name, sources.coreJs.entries);
+  if (info === undefined || entry === undefined) {
+    return [];
+  }
+  const inEntry = new Set(entry.modules);
+  const found: EntryDefiner[] = [];
+  for (const global of collectReads(info.files, sources.cache, kind)) {
+    for (const definer of sources.byGlobal.get(global) ?? []) {
+      if (definer !== name && inEntry.has(definer)) {
+        found.push({ global, definer, entry });
       }
     }
-    found = [...result];
-    direct.set(name, found);
+  }
+  return found;
+}
+
+function closedDependencies(sources: Sources): Map<string, string[]> {
+  const direct = new Map<string, string[]>();
+  const directOf = (name: string): string[] => {
+    let found = direct.get(name);
+    if (found === undefined) {
+      found = [...new Set(entryDefiners(sources, name, 'helper').map(pair => pair.definer))];
+      direct.set(name, found);
+    }
     return found;
   };
-
-  const order = new Map(coreJs.modules.map((name, index) => [name, index]));
-  const position = (name: string): number => order.get(name) ?? Number.MAX_SAFE_INTEGER;
   const closed = new Map<string, string[]>();
-  for (const name of coreJs.modules) {
-    const visited = new Set<string>([name]);
-    const queue = [...directOf(name)];
-    for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-      if (!visited.has(next)) {
-        visited.add(next);
-        // A dependency brings its own dependencies, found by its own entry.
-        queue.push(...directOf(next));
-      }
-    }
-    visited.delete(name);
+  for (const name of sources.coreJs.modules) {
+    const reached = closure(name, directOf);
     closed.set(
       name,
-      [...visited].sort((a, b) => position(a) - position(b)),
+      sources.coreJs.modules.filter(module => reached.has(module)),
     );
   }
+  return closed;
+}
 
-  const freeIdentifiers: string[] = [];
-  const unresolvedReads: string[] = [];
-  const reported = new Set<string>();
-  for (const name of coreJs.modules) {
-    const info = modules.get(name);
-    if (info === undefined) {
-      continue;
+/** The modules that `name` reaches through `directOf`, without `name` itself. */
+function closure(name: string, directOf: (name: string) => readonly string[]): Set<string> {
+  const visited = new Set<string>([name]);
+  const queue = [...directOf(name)];
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    if (!visited.has(next)) {
+      visited.add(next);
+      // A dependency brings its own dependencies, found by its own entry.
+      queue.push(...directOf(next));
     }
-    for (const file of info.files) {
-      if (reported.has(file)) {
-        continue;
-      }
-      reported.add(file);
-      const relative = path.relative(coreJs.root, file).split(path.sep).join('/');
-      // A helper reads `globalThis[name]` with the name of its argument, and each call site reports that name.
-      if (HELPER_FILES.has(relative)) {
-        continue;
-      }
-      unresolvedReads.push(...readsOf(file, cache).unresolved.map(detail => `${relative} ${detail}`));
-    }
-    const entry = pickEntry(name, coreJs.entries);
-    if (entry === undefined) {
-      continue;
-    }
+  }
+  visited.delete(name);
+  return visited;
+}
+
+function freeIdentifierWarnings(sources: Sources, closed: ReadonlyMap<string, readonly string[]>): string[] {
+  const warnings: string[] = [];
+  for (const name of sources.coreJs.modules) {
     const known = new Set(closed.get(name));
-    const inEntry = new Set(entry.modules);
-    for (const global of collectReads(info.files, cache, 'free')) {
-      for (const definer of byGlobal.get(global) ?? []) {
-        if (definer !== name && inEntry.has(definer) && !known.has(definer)) {
-          freeIdentifiers.push(`${name}: reads ${global} by name; ${definer} defines it and is in ${entry.path}`);
-        }
+    for (const { global, definer, entry } of entryDefiners(sources, name, 'free')) {
+      if (!known.has(definer)) {
+        warnings.push(`${name}: reads ${global} by name; ${definer} defines it and is in ${entry.path}`);
       }
     }
   }
-  return { dependencies: closed, freeIdentifiers, unresolvedReads };
+  return warnings;
+}
+
+function unresolvedReadWarnings({ coreJs, modules, cache }: Sources): string[] {
+  // A file that several modules share gets its warnings once.
+  const files = new Set<string>();
+  for (const name of coreJs.modules) {
+    const info = modules.get(name);
+    if (info !== undefined) {
+      for (const file of info.files) {
+        files.add(file);
+      }
+    }
+  }
+  const warnings: string[] = [];
+  for (const file of files) {
+    const relative = path.relative(coreJs.root, file).split(path.sep).join('/');
+    // A helper reads `globalThis[name]` with the name of its argument, and each call site reports that name.
+    if (!HELPER_FILES.has(relative)) {
+      warnings.push(...readsOf(file, cache).unresolved.map(detail => `${relative} ${detail}`));
+    }
+  }
+  return warnings;
 }

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, test, type TestContext } from 'node:test';
-import { main } from '../generator/generate.ts';
+import { formatJson } from '../generator/build.ts';
+import { attempt, main, outcome, type Attempt } from '../generator/generate.ts';
+import { coreJsFixture } from './fixture.ts';
 import type { Report } from '../generator/report.ts';
 import type { Table } from '../src/table.ts';
 
@@ -65,14 +67,10 @@ test('main writes the files and --check then passes', t => {
   assert.deepEqual(run(t, ['--check']), { errors: [], exitCode: undefined });
 });
 
-test('main --check names a stale file and fails', t => {
+test('main --check fails on one stale file', t => {
   appendFileSync(path.join(root, 'report.json'), ' ');
-  unlinkSync(path.join(root, 'table.json'));
   assert.deepEqual(run(t, ['--check']), {
-    errors: [
-      'table.json is missing: run pnpm generate and commit the result.',
-      'report.json is out of date: run pnpm generate and commit the result.',
-    ],
+    errors: ['report.json is out of date: run pnpm generate and commit the result.'],
     exitCode: 1,
   });
 });
@@ -81,4 +79,97 @@ test('main --check fails on a file that it cannot read, instead of calling it mi
   unlinkSync(path.join(root, 'report.json'));
   mkdirSync(path.join(root, 'report.json'));
   assert.throws(() => run(t, ['--check']), { code: 'EISDIR' });
+});
+
+test('main prints the problems of a failed generation and writes nothing', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'compatgate-core-js-generate-'));
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const coreJs = coreJsFixture({ 'modules/es.x.js': '' }, { entries: { 'core-js/stable/x': ['es.x'] } });
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'log', () => {});
+  const error = t.mock.method(console, 'error', () => {});
+  main([], dir, { coreJs, bcd: { __meta: { version: '1.0.0' } } });
+  const lines = error.mock.calls.map(call => String(call.arguments[0]));
+  assert.equal(process.exitCode, 1);
+  assert.equal(lines[0], `The generation failed with ${lines.length - 1} problems:`);
+  assert.ok(
+    lines.includes(
+      '  module es.x without a feature: no triple has a BCD id; add a manual pair or a NOT_FEATURES entry',
+    ),
+  );
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test('attempt rethrows an error other than a GenerationError', () => {
+  const coreJs = coreJsFixture({});
+  assert.throws(() => attempt({ coreJs, bcd: { __meta: { version: '1.0.0' } } }), { code: 'ENOENT' });
+});
+
+test('a failed generation fails with its problems', () => {
+  assert.deepEqual(
+    outcome({ problems: ['first', 'second'] }, false, () => assert.fail('nothing to read')),
+    {
+      errors: ['The generation failed with 2 problems:', '  first', '  second'],
+      warnings: [],
+      log: [],
+      writes: [],
+    },
+  );
+});
+
+const table = { coreJs: '3.0.0', bcd: '1.0.0', features: { 'api.A': { modules: ['es.a'], dependencies: [] } } };
+const discrepancy = { feature: 'api.A', module: 'es.a', browser: 'chrome', coreJs: '1', bcd: '2' };
+
+function success(freeIdentifiers: string[], unresolvedReads: string[]): Attempt {
+  return {
+    generation: { table, freeIdentifiers, unresolvedReads },
+    report: { coreJs: '3.0.0', bcd: '1.0.0', discrepancies: [discrepancy], freeIdentifiers, unresolvedReads },
+  };
+}
+
+test('a generation writes the table and the report, and prints only the kinds of warnings it has', () => {
+  assert.deepEqual(
+    outcome(success(['free a'], []), false, () => assert.fail('nothing to read')),
+    {
+      errors: [],
+      warnings: ['Bare reads of a global that a module in the entry defines (1):', '  free a'],
+      log: ['1 features, 1 version discrepancies between core-js and BCD, 1 warnings (see report.json).'],
+      writes: [
+        ['table.json', formatJson(table)],
+        [
+          'report.json',
+          formatJson({
+            coreJs: '3.0.0',
+            bcd: '1.0.0',
+            discrepancies: [discrepancy],
+            freeIdentifiers: ['free a'],
+            unresolvedReads: [],
+          }),
+        ],
+      ],
+    },
+  );
+  const unresolved = outcome(success([], ['unresolved a']), false, () => undefined);
+  assert.deepEqual(unresolved.warnings, [
+    'Reads of a global with a name that the parser cannot compute (1):',
+    '  unresolved a',
+  ]);
+  assert.deepEqual(unresolved.log, [
+    '1 features, 1 version discrepancies between core-js and BCD, 1 warnings (see report.json).',
+  ]);
+});
+
+test('a check writes nothing and names each file that differs', () => {
+  const generated = success([], []);
+  const files = new Map(outcome(generated, false, () => undefined).writes);
+  const current = new Map([['report.json', `${files.get('report.json')} `]]);
+  const result = outcome(generated, true, name => current.get(name));
+  assert.deepEqual(result.writes, []);
+  assert.deepEqual(result.errors, [
+    'table.json is missing: run pnpm generate and commit the result.',
+    'report.json is out of date: run pnpm generate and commit the result.',
+  ]);
+  assert.deepEqual(outcome(generated, true, name => files.get(name)).errors, []);
 });

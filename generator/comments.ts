@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'acorn';
+import { own } from './guards.ts';
 import { COMMENT_EXCEPTIONS } from './lists.ts';
 import type { ModuleInfo } from './modules.ts';
 import { tripleKey, type Triple } from './triple.ts';
@@ -88,7 +89,7 @@ export function checkComments(
     .map(name => `stale comment exception for ${name}: the module is not a module of data.json`);
   const modulesDir = path.join(coreJs.root, 'modules') + path.sep;
   for (const [name, info] of modules) {
-    const skipped = new Set((Object.hasOwn(exceptions, name) ? exceptions[name]! : []).map(entry => entry.path));
+    const skipped = new Set((own(exceptions, name) ?? []).map(entry => entry.path));
     problems.push(...moduleProblems(name, info, modulesDir, skipped));
   }
   return problems;

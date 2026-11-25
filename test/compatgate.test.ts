@@ -7,6 +7,7 @@ import { bcdIds, findIds } from '../generator/ids.ts';
 import { loadCoreJs } from '../generator/load.ts';
 import { collectModules } from '../generator/modules.ts';
 import type { Table } from '../src/table.ts';
+import { compareVersions } from '../src/versions.ts';
 import type { Triple } from '../generator/triple.ts';
 
 // A consumer passes `finding.feature` of compatgate to `resolvePolyfills`, so a table id that no finding has is a
@@ -438,18 +439,6 @@ function form(id: string, triple: Triple): Form {
       };
     }
   }
-}
-
-function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map(Number);
-  const right = b.split('.').map(Number);
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-    if (difference !== 0) {
-      return difference;
-    }
-  }
-  return 0;
 }
 
 /**

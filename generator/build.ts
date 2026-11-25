@@ -11,6 +11,7 @@ import {
 } from './lists.ts';
 import { readModules, type ModuleInfo } from './modules.ts';
 import { GenerationError } from './errors.ts';
+import { own } from './guards.ts';
 import type { Table } from '../src/table.ts';
 import type { CoreJs } from './types.ts';
 
@@ -109,15 +110,15 @@ function featureModules(
   const result: FeatureModule[] = [];
   const problems: string[] = [];
   for (const [name, info] of modules) {
-    const own = idsOf(name, info, Object.hasOwn(manual, name) ? manual[name] : undefined, bcdIds);
-    problems.push(...own.problems);
+    const found = idsOf(name, info, own(manual, name), bcdIds);
+    problems.push(...found.problems);
     if (Object.hasOwn(notFeatures, name)) {
-      if (own.ids.size > 0) {
-        problems.push(`NOT_FEATURES entry for ${name}, which defines ${[...own.ids].join(', ')}: remove it`);
+      if (found.ids.size > 0) {
+        problems.push(`NOT_FEATURES entry for ${name}, which defines ${[...found.ids].join(', ')}: remove it`);
       }
       continue;
     }
-    if (own.ids.size === 0) {
+    if (found.ids.size === 0) {
       problems.push(
         `module ${name} without a feature: no triple has a BCD id; add a manual pair or a NOT_FEATURES entry`,
       );
@@ -126,7 +127,7 @@ function featureModules(
     if (pickEntry(name, coreJs.entries) === undefined) {
       problems.push(`module ${name} without an entry point in core-js/stable or core-js/actual`);
     }
-    result.push({ name, ids: own.ids });
+    result.push({ name, ids: found.ids });
   }
   return { modules: result, problems };
 }

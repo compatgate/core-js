@@ -18,6 +18,7 @@ import {
   type VariableDeclarator,
 } from 'acorn';
 import { isDeepStrictEqual } from 'node:util';
+import { isRecord } from './guards.ts';
 import { INTERNAL_OBJECTS } from './lists.ts';
 import { tripleKey, type Triple } from './triple.ts';
 
@@ -223,7 +224,7 @@ export function collectNodes(program: Node): AnyNode[] {
 }
 
 function isNode(value: unknown): value is Node {
-  return typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string';
+  return isRecord(value) && typeof value['type'] === 'string';
 }
 
 function patternNames(pattern: Pattern): string[] {
@@ -473,11 +474,7 @@ export class Scope {
     return property === undefined ? trace.name : `${trace.name}.${property}`;
   }
 
-  /**
-   * `_depth` is unused: the walk follows names with a check for cycles and does not recurse. The parameter stays
-   * because `dependencies.ts` still passes it.
-   */
-  trace(start: Expression | Super, _depth?: number): Trace | null {
+  trace(start: Expression | Super): Trace | null {
     const path: string[] = [];
     const seen = new Set<string>();
     let step: Step = { next: start };

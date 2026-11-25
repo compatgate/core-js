@@ -178,7 +178,7 @@ function callRead(call: CallExpression, scope: Scope): ReadSite | undefined {
 
 /** `globalThis.X` or `globalThis[x]`, through the global or the core-js file. */
 function memberRead(member: MemberExpression, scope: Scope): ReadSite | undefined {
-  if (!isGlobalThis(scope.trace(member.object, 0))) {
+  if (!isGlobalThis(scope.trace(member.object))) {
     return undefined;
   }
   if (member.computed) {

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findDefinitions, type Definitions } from './definitions.ts';
+import { own } from './guards.ts';
 import { MANUAL_PAIRS, NOT_FEATURES, type ManualPair } from './lists.ts';
 import { GenerationError } from './errors.ts';
 import { formatTriple, tripleKey, type Triple } from './triple.ts';
@@ -77,9 +78,9 @@ export function readModules(
       }
     }
     const excluded: Triple[] = [];
-    const left = Object.hasOwn(manual, name)
-      ? applyPair(name, manual[name]!, walk.triples, excluded, walk.unresolved, problems)
-      : walk.unresolved;
+    const pair = own(manual, name);
+    const left =
+      pair === undefined ? walk.unresolved : applyPair(name, pair, walk.triples, excluded, walk.unresolved, problems);
     // A module without a feature gets no row, so its unresolved definitions cannot hide a feature.
     if (!Object.hasOwn(notFeatures, name)) {
       problems.push(

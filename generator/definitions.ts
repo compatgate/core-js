@@ -250,7 +250,9 @@ export class Scope {
         case 'ForInStatement':
         case 'ForOfStatement':
           if (node.left.type === 'VariableDeclaration') {
+            // A loop variable receives a new value on each pass, even when its declaration has one.
             for (const declarator of node.left.declarations) {
+              this.#reassignAll(patternNames(declarator.id));
               this.#addOpaque(patternNames(declarator.id));
             }
           } else {

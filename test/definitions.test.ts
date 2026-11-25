@@ -1008,3 +1008,12 @@ test('a member other than prototype goes to unresolved', () => {
     [2, 3].map(line => `line ${line}: defineBuiltIn with an object that is not a constant`),
   );
 });
+
+test('a loop variable with an initializer goes to unresolved', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    for (var P = Array.prototype in O) {}
+    defineBuiltIn(P, 'at', function () {});`,
+    /^line 3: defineBuiltIn with an object that is not a constant$/,
+  );
+});

@@ -6,17 +6,25 @@ import { mock, test } from 'node:test';
 import type { Discrepancy } from '../generator/report.ts';
 import type { Table } from '../src/table.ts';
 import {
+  applyUpdates,
+  bodyPath,
   fetchRegistry,
+  installCommands,
   newDiscrepancies,
   newestMatured,
   newWarnings,
+  planUpdates,
   prBody,
   readMinimumReleaseAge,
   readReport,
   run,
   shouldBumpVersion,
   tableChanges,
+  type Manifest,
+  type PlannedUpdate,
   type Registry,
+  type ReportLists,
+  type Snapshot,
 } from '../scripts/update.ts';
 
 const a: Discrepancy = { feature: 'api.A', module: 'web.a', browser: 'chrome', coreJs: '90', bcd: '91' };
@@ -46,6 +54,16 @@ const tableAfter = tableOf({
   'api.New': { modules: ['web.new'], dependencies: ['es.y'] },
 });
 
+const snapshotOf = (
+  table: Table,
+  report: Partial<ReportLists> = {},
+  dependencies: Record<string, string> = { 'core-js-compat': '3.51.0' },
+): Snapshot => ({
+  table: JSON.stringify(table),
+  dependencies,
+  report: { discrepancies: [], freeIdentifiers: [], unresolvedReads: [], ...report },
+});
+
 test('tableChanges lists added and removed ids and ids with other modules or dependencies', () => {
   assert.deepEqual(tableChanges(tableBefore, tableAfter), {
     added: ['api.New'],
@@ -58,10 +76,13 @@ test('tableChanges lists added and removed ids and ids with other modules or dep
 test('prBody writes every section in a fixed order', () => {
   const body = prBody({
     updates: [{ name: 'core-js-compat', from: '3.51.0', to: '3.52.0' }],
-    added: [b],
-    warnings: { freeIdentifiers: ['es.a: reads B by name'], unresolvedReads: ['modules/es.a.js line 3: unknown'] },
-    table: { before: tableBefore, after: tableAfter },
-    failure: 'pnpm test failed: boom',
+    before: snapshotOf(tableBefore, { discrepancies: [a], freeIdentifiers: ['old'], unresolvedReads: ['old'] }),
+    after: snapshotOf(tableAfter, {
+      discrepancies: [a, b],
+      freeIdentifiers: ['old', 'es.a: reads B by name'],
+      unresolvedReads: ['old', 'modules/es.a.js line 3: unknown'],
+    }),
+    failures: ['`pnpm add` failed: one', '`pnpm add --save-dev` failed: two'],
   });
   assert.equal(
     body,
@@ -115,7 +136,9 @@ test('prBody writes every section in a fixed order', () => {
       'wait for the next `@compatgate/core` release: its detector reads an older BCD snapshot.',
       '',
       '`````',
-      'pnpm test failed: boom',
+      '`pnpm add` failed: one',
+      '',
+      '`pnpm add --save-dev` failed: two',
       '`````',
       '',
       'Mark the PR ready for review to start CI: a PR of `GITHUB_TOKEN` starts no workflow.',
@@ -128,12 +151,11 @@ test('prBody leaves out the heading of an empty list', () => {
   const headings = (body: string): string[] => body.split('\n').filter(line => line.startsWith('### '));
   const onlyChanged = prBody({
     updates: [],
-    added: [],
-    warnings: { freeIdentifiers: ['es.a: reads B by name'], unresolvedReads: [] },
-    table: {
-      before: tableOf({ 'api.A': { modules: ['web.a'], dependencies: [] } }),
-      after: tableOf({ 'api.A': { modules: ['web.b'], dependencies: [] } }),
-    },
+    before: snapshotOf(tableOf({ 'api.A': { modules: ['web.a'], dependencies: [] } })),
+    after: snapshotOf(tableOf({ 'api.A': { modules: ['web.b'], dependencies: [] } }), {
+      freeIdentifiers: ['es.a: reads B by name'],
+    }),
+    failures: [],
   });
   assert.deepEqual(headings(onlyChanged), [
     '### Changed',
@@ -142,9 +164,11 @@ test('prBody leaves out the heading of an empty list', () => {
   assert.match(onlyChanged, /0 ids added, 0 removed, 1 with other modules or dependencies\./);
   const onlyAdded = prBody({
     updates: [],
-    added: [],
-    warnings: { freeIdentifiers: [], unresolvedReads: ['modules/es.a.js line 3: unknown'] },
-    table: { before: tableOf({}), after: tableOf({ 'api.A': { modules: ['web.a'], dependencies: [] } }) },
+    before: snapshotOf(tableOf({})),
+    after: snapshotOf(tableOf({ 'api.A': { modules: ['web.a'], dependencies: [] } }), {
+      unresolvedReads: ['modules/es.a.js line 3: unknown'],
+    }),
+    failures: [],
   });
   assert.deepEqual(headings(onlyAdded), [
     '### Added',
@@ -152,9 +176,9 @@ test('prBody leaves out the heading of an empty list', () => {
   ]);
   const onlyRemoved = prBody({
     updates: [],
-    added: [],
-    warnings: { freeIdentifiers: [], unresolvedReads: [] },
-    table: { before: tableOf({ 'api.A': { modules: ['web.a'], dependencies: [] } }), after: tableOf({}) },
+    before: snapshotOf(tableOf({ 'api.A': { modules: ['web.a'], dependencies: [] } })),
+    after: snapshotOf(tableOf({})),
+    failures: [],
   });
   assert.deepEqual(headings(onlyRemoved), ['### Removed']);
 });
@@ -162,9 +186,10 @@ test('prBody leaves out the heading of an empty list', () => {
 test('prBody without changes, warnings, discrepancies and a failure says so', () => {
   const body = prBody({
     updates: [{ name: 'core-js', from: '1.0.0', to: '1.0.1' }],
-    added: [],
-    warnings: { freeIdentifiers: [], unresolvedReads: [] },
-    table: { before: tableBefore, after: tableBefore },
+    // Entries that were there before are not new.
+    before: snapshotOf(tableBefore, { discrepancies: [a], freeIdentifiers: ['x'], unresolvedReads: ['y'] }),
+    after: snapshotOf(tableBefore, { discrepancies: [a], freeIdentifiers: ['x'], unresolvedReads: ['y'] }),
+    failures: [],
   });
   assert.doesNotMatch(body, /failed/i);
   assert.match(body, /The rows of `table\.json` did not change/);
@@ -240,17 +265,128 @@ test('readReport gives empty lists for a missing file and throws on a malformed 
   assert.throws(() => readReport(dir), /EISDIR/);
 });
 
-test('shouldBumpVersion needs an install, a generation, passing tests and a change that reaches consumers', () => {
-  const ok = { installed: true, generated: true, tested: true };
-  assert.equal(shouldBumpVersion({ ...ok, tableChanged: true, dependenciesChanged: false }), true);
-  assert.equal(shouldBumpVersion({ ...ok, tableChanged: false, dependenciesChanged: true }), true);
-  // A devDependency-only update (@compatgate/core) changes neither.
-  assert.equal(shouldBumpVersion({ ...ok, tableChanged: false, dependenciesChanged: false }), false);
-  const changed = { tableChanged: true, dependenciesChanged: true };
-  assert.equal(shouldBumpVersion({ ...ok, installed: false, ...changed }), false);
+test('shouldBumpVersion needs passing steps and a change of the table or of dependencies', () => {
+  const before = snapshotOf(tableBefore);
+  assert.equal(shouldBumpVersion([], before, snapshotOf(tableAfter)), true);
+  assert.equal(shouldBumpVersion([], before, snapshotOf(tableBefore, {}, { 'core-js-compat': '3.52.0' })), true);
+  // A devDependency-only update (@compatgate/core) changes neither; a new warning in the report does not count.
+  assert.equal(shouldBumpVersion([], before, snapshotOf(tableBefore, { freeIdentifiers: ['x'] })), false);
   // A merge of a red PR with the bump would release the new core-js-compat with the old table.
-  assert.equal(shouldBumpVersion({ ...ok, generated: false, ...changed }), false);
-  assert.equal(shouldBumpVersion({ ...ok, tested: false, ...changed }), false);
+  assert.equal(shouldBumpVersion(['`pnpm test` failed'], before, snapshotOf(tableAfter)), false);
+});
+
+const manifest: Manifest = {
+  dependencies: { 'core-js-compat': '3.51.0' },
+  devDependencies: { '@compatgate/core': '0.2.0', '@mdn/browser-compat-data': '^8.1.8', 'core-js': '3.51.0' },
+};
+const old = '2026-01-01T00:00:00Z';
+const fresh = '2026-11-13T11:00:00Z';
+const registries = (versions: { compat: string; coreJs: string; bcd: string; core: string }) => ({
+  coreJsCompat: registry({ '3.51.0': old, [versions.compat]: old }),
+  coreJs: registry({ '3.51.0': old, [versions.coreJs]: old }),
+  bcd: registry({ '8.1.8': old, [versions.bcd]: old }),
+  core: registry({ '0.2.0': old, [versions.core]: old }),
+});
+
+test('planUpdates updates each package with a newer matured version, core-js together with core-js-compat', () => {
+  const all = registries({ compat: '3.52.0', coreJs: '3.52.0', bcd: '8.1.9', core: '0.3.0' });
+  assert.deepEqual(planUpdates(manifest, all, now, 1440), [
+    { name: 'core-js-compat', from: '3.51.0', to: '3.52.0', dev: false },
+    { name: 'core-js', from: '3.51.0', to: '3.52.0', dev: true },
+    // The range sign of package.json is not part of the version.
+    { name: '@mdn/browser-compat-data', from: '8.1.8', to: '8.1.9', dev: true },
+    { name: '@compatgate/core', from: '0.2.0', to: '0.3.0', dev: true },
+  ]);
+});
+
+test('planUpdates leaves a package at its version when the registry has no newer matured one', () => {
+  const same = registries({ compat: '3.51.0', coreJs: '3.51.0', bcd: '8.1.8', core: '0.2.0' });
+  assert.deepEqual(planUpdates(manifest, same, now, 1440), []);
+  const older = registries({ compat: '3.50.0', coreJs: '3.50.0', bcd: '8.1.7', core: '0.1.0' });
+  assert.deepEqual(planUpdates(manifest, older, now, 1440), []);
+  const young = {
+    ...same,
+    bcd: registry({ '8.1.8': old, '8.1.9': fresh }),
+  };
+  assert.deepEqual(planUpdates(manifest, young, now, 1440), []);
+});
+
+test('planUpdates keeps core-js-compat until core-js has the same version old enough', () => {
+  const lagging = {
+    ...registries({ compat: '3.52.0', coreJs: '3.51.0', bcd: '8.1.8', core: '0.2.0' }),
+    coreJs: registry({ '3.51.0': old, '3.52.0': fresh }),
+  };
+  assert.deepEqual(planUpdates(manifest, lagging, now, 1440), []);
+});
+
+const compatUpdate: PlannedUpdate = { name: 'core-js-compat', from: '3.51.0', to: '3.52.0', dev: false };
+const coreJsUpdate: PlannedUpdate = { name: 'core-js', from: '3.51.0', to: '3.52.0', dev: true };
+const coreUpdate: PlannedUpdate = { name: '@compatgate/core', from: '0.2.0', to: '0.3.0', dev: true };
+
+test('installCommands adds each group of package.json with exact versions, and skips an empty group', () => {
+  assert.deepEqual(installCommands([compatUpdate, coreJsUpdate, coreUpdate]), [
+    ['add', '--save-exact', 'core-js-compat@3.52.0'],
+    ['add', '--save-dev', '--save-exact', 'core-js@3.52.0', '@compatgate/core@0.3.0'],
+  ]);
+  assert.deepEqual(installCommands([coreUpdate]), [['add', '--save-dev', '--save-exact', '@compatgate/core@0.3.0']]);
+  assert.deepEqual(installCommands([compatUpdate]), [['add', '--save-exact', 'core-js-compat@3.52.0']]);
+});
+
+/** Runs the steps with a fake runner: `failing` names the commands that fail, `after` is the tree after the steps. */
+function applyWith(failing: readonly string[], after: Snapshot) {
+  const commands: string[] = [];
+  const snapshots = [snapshotOf(tableBefore), after];
+  const result = applyUpdates([compatUpdate, coreJsUpdate], {
+    run: (command, args) => {
+      const line = [command, ...args].join(' ');
+      commands.push(line);
+      return failing.includes(line) ? `\`${line}\` failed` : undefined;
+    },
+    snapshot: () => snapshots.shift()!,
+  });
+  return { commands, ...result };
+}
+
+const ADD = 'pnpm add --save-exact core-js-compat@3.52.0';
+const ADD_DEV = 'pnpm add --save-dev --save-exact core-js@3.52.0';
+const BUMP = 'npm version patch --no-git-tag-version --ignore-scripts';
+
+test('applyUpdates installs, generates, tests and raises the patch when the table changed', () => {
+  const after = snapshotOf(tableAfter);
+  assert.deepEqual(applyWith([], after), {
+    commands: [ADD, ADD_DEV, 'pnpm run generate', 'pnpm test', BUMP],
+    before: snapshotOf(tableBefore),
+    after,
+    failures: [],
+  });
+});
+
+test('applyUpdates does not raise the patch when nothing that reaches consumers changed', () => {
+  assert.deepEqual(applyWith([], snapshotOf(tableBefore)).commands, [ADD, ADD_DEV, 'pnpm run generate', 'pnpm test']);
+});
+
+test('applyUpdates runs every install but nothing after a failed one', () => {
+  const { commands, failures } = applyWith([ADD], snapshotOf(tableAfter));
+  assert.deepEqual(commands, [ADD, ADD_DEV]);
+  assert.deepEqual(failures, [`\`${ADD}\` failed`]);
+});
+
+test('applyUpdates skips the tests after a failed generator and the bump after failed tests', () => {
+  const generator = applyWith(['pnpm run generate'], snapshotOf(tableAfter));
+  assert.deepEqual(generator.commands, [ADD, ADD_DEV, 'pnpm run generate']);
+  assert.deepEqual(generator.failures, ['`pnpm run generate` failed']);
+  const tests = applyWith(['pnpm test'], snapshotOf(tableAfter));
+  assert.deepEqual(tests.commands, [ADD, ADD_DEV, 'pnpm run generate', 'pnpm test']);
+  assert.deepEqual(tests.failures, ['`pnpm test` failed']);
+});
+
+test('applyUpdates reports a failed bump', () => {
+  assert.deepEqual(applyWith([BUMP], snapshotOf(tableAfter)).failures, [`\`${BUMP}\` failed`]);
+});
+
+test('bodyPath puts the description into the temporary directory of the runner, outside the working tree', () => {
+  assert.equal(bodyPath({ RUNNER_TEMP: '/runner/temp' }), '/runner/temp/update-pr-body.md');
+  assert.equal(bodyPath({}), path.join(tmpdir(), 'update-pr-body.md'));
 });
 
 test('fetchRegistry reads the time and the version names of a package', async () => {

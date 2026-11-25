@@ -13,7 +13,7 @@ const REGISTRY = 'https://registry.npmjs.org';
 const DEFAULT_RELEASE_AGE_MINUTES = 1440;
 const STABLE_VERSION = /^\d+\.\d+\.\d+$/;
 
-interface Manifest {
+export interface Manifest {
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
 }
@@ -23,6 +23,25 @@ export interface Update {
   from: string;
   to: string;
 }
+
+/** An update and the group of `package.json` that it goes to. */
+export interface PlannedUpdate extends Update {
+  dev: boolean;
+}
+
+export type ReportLists = Pick<Report, 'discrepancies' | 'freeIdentifiers' | 'unresolvedReads'>;
+
+/** The files that the update compares before and after its steps. */
+export interface Snapshot {
+  /** The text of `table.json`: every byte of it reaches consumers, the versions of the sources too. */
+  table: string;
+  /** `dependencies` of `package.json`. */
+  dependencies: Record<string, string>;
+  report: ReportLists;
+}
+
+/** The signature of `run`, so that a test can give `applyUpdates` a runner that starts no process. */
+export type Runner = (command: string, args: string[]) => string | undefined;
 
 const key = (item: Discrepancy): string =>
   JSON.stringify([item.feature, item.module, item.browser, item.coreJs, item.bcd]);
@@ -37,12 +56,6 @@ export function newDiscrepancies(before: Discrepancy[], after: Discrepancy[]): D
 export function newWarnings(before: readonly string[], after: readonly string[]): string[] {
   const known = new Set(before);
   return after.filter(item => !known.has(item));
-}
-
-/** The warnings of `report.json` that the update added. */
-export interface Warnings {
-  freeIdentifiers: string[];
-  unresolvedReads: string[];
 }
 
 export interface TableChanges {
@@ -79,105 +92,122 @@ const FENCE = '`````';
 const listCode = (names: readonly string[]): string =>
   names.length === 0 ? 'none' : names.map(name => `\`${name}\``).join(', ');
 
-const describeRow = (row: FeatureRow): string =>
-  `modules ${listCode(row.modules)}; dependencies ${listCode(row.dependencies)}`;
+const describeRow = (table: Table, id: string): string => {
+  const row = table.features[id]!;
+  return `modules ${listCode(row.modules)}; dependencies ${listCode(row.dependencies)}`;
+};
 
+const allEmpty = (...lists: (readonly unknown[])[]): boolean => lists.every(list => list.length === 0);
+
+const section = (title: string, lines: readonly string[]): string[] => ['', `## ${title}`, '', ...lines];
+
+/** A list under its own heading; an empty list gets no heading. */
+const subsection = (title: string, items: readonly string[]): string[] =>
+  items.length === 0 ? [] : ['', `### ${title}`, '', ...items];
+
+function tableSection(before: Table, after: Table): string[] {
+  const { added, removed, changed } = tableChanges(before, after);
+  if (allEmpty(added, removed, changed)) {
+    return section('Changes of the table', ['The rows of `table.json` did not change.']);
+  }
+  return section('Changes of the table', [
+    `${added.length} ids added, ${removed.length} removed, ${changed.length} with other modules or dependencies.`,
+    ...subsection(
+      'Added',
+      added.map(id => `- \`${id}\`: ${describeRow(after, id)}`),
+    ),
+    ...subsection(
+      'Removed',
+      removed.map(id => `- \`${id}\`: ${describeRow(before, id)}`),
+    ),
+    ...subsection(
+      'Changed',
+      changed.map(id => `- \`${id}\`: ${describeRow(before, id)} -> ${describeRow(after, id)}`),
+    ),
+  ]);
+}
+
+function warningsSection(before: ReportLists, after: ReportLists): string[] {
+  const code = (warning: string): string => `- \`${warning}\``;
+  const freeIdentifiers = newWarnings(before.freeIdentifiers, after.freeIdentifiers).map(code);
+  const unresolvedReads = newWarnings(before.unresolvedReads, after.unresolvedReads).map(code);
+  if (allEmpty(freeIdentifiers, unresolvedReads)) {
+    return section('New warnings of the dependency rule', ['No new warnings.']);
+  }
+  return section('New warnings of the dependency rule', [
+    'The generator does not fail on these warnings, so decide on each one. A dependency that the rule misses lets a',
+    'project load a polyfill that does not work.',
+    ...subsection('Bare reads of a global that a module in the entry defines', freeIdentifiers),
+    ...subsection('Reads of a global with a name that the parser cannot compute', unresolvedReads),
+  ]);
+}
+
+function discrepanciesSection(before: ReportLists, after: ReportLists): string[] {
+  const added = newDiscrepancies(before.discrepancies, after.discrepancies);
+  if (added.length === 0) {
+    return section('New discrepancies between core-js and BCD', ['No new discrepancies.']);
+  }
+  return section('New discrepancies between core-js and BCD', [
+    '| Feature | Module | Browser | core-js | BCD |',
+    '| --- | --- | --- | --- | --- |',
+    ...added.map(
+      ({ feature, module, browser, coreJs, bcd }) =>
+        `| \`${feature}\` | \`${module}\` | ${browser} | ${coreJs} | ${bcd} |`,
+    ),
+  ]);
+}
+
+function failureSection(failures: readonly string[]): string[] {
+  if (failures.length === 0) {
+    return [];
+  }
+  return section('Failure', [
+    'A step failed, so the PR needs a decision: an entry in the lists of the generator, an exception in a test, or a fix.',
+    'If `test/compatgate.test.ts` fails on new ids after `@mdn/browser-compat-data` moved ahead of `@compatgate/core`,',
+    'wait for the next `@compatgate/core` release: its detector reads an older BCD snapshot.',
+    '',
+    FENCE,
+    failures.join('\n\n'),
+    FENCE,
+  ]);
+}
+
+/** The description of the PR: what the update installed and what it changed in the table and the report. */
 export function prBody(input: {
-  updates: Update[];
-  added: Discrepancy[];
-  warnings: Warnings;
-  table: { before: Table; after: Table };
-  failure?: string;
+  updates: readonly Update[];
+  before: Snapshot;
+  after: Snapshot;
+  failures: readonly string[];
 }): string {
-  const lines = ['Daily update of the data sources.', '', '## Updated packages', ''];
-  for (const { name, from, to } of input.updates) {
-    lines.push(`- \`${name}\`: ${from} -> ${to}`);
-  }
-
-  const { before, after } = input.table;
-  const changes = tableChanges(before, after);
-  lines.push('', '## Changes of the table', '');
-  if (changes.added.length + changes.removed.length + changes.changed.length === 0) {
-    lines.push('The rows of `table.json` did not change.');
-  } else {
-    lines.push(
-      `${changes.added.length} ids added, ${changes.removed.length} removed, ${changes.changed.length} with other ` +
-        'modules or dependencies.',
-    );
-    if (changes.added.length > 0) {
-      lines.push('', '### Added', '');
-      for (const id of changes.added) {
-        lines.push(`- \`${id}\`: ${describeRow(after.features[id]!)}`);
-      }
-    }
-    if (changes.removed.length > 0) {
-      lines.push('', '### Removed', '');
-      for (const id of changes.removed) {
-        lines.push(`- \`${id}\`: ${describeRow(before.features[id]!)}`);
-      }
-    }
-    if (changes.changed.length > 0) {
-      lines.push('', '### Changed', '');
-      for (const id of changes.changed) {
-        lines.push(`- \`${id}\`: ${describeRow(before.features[id]!)} -> ${describeRow(after.features[id]!)}`);
-      }
-    }
-  }
-
-  lines.push('', '## New warnings of the dependency rule', '');
-  const { freeIdentifiers, unresolvedReads } = input.warnings;
-  if (freeIdentifiers.length + unresolvedReads.length === 0) {
-    lines.push('No new warnings.');
-  } else {
-    lines.push(
-      'The generator does not fail on these warnings, so decide on each one. A dependency that the rule misses lets a',
-      'project load a polyfill that does not work.',
-    );
-    if (freeIdentifiers.length > 0) {
-      lines.push('', '### Bare reads of a global that a module in the entry defines', '');
-      for (const warning of freeIdentifiers) {
-        lines.push(`- \`${warning}\``);
-      }
-    }
-    if (unresolvedReads.length > 0) {
-      lines.push('', '### Reads of a global with a name that the parser cannot compute', '');
-      for (const warning of unresolvedReads) {
-        lines.push(`- \`${warning}\``);
-      }
-    }
-  }
-
-  lines.push('', '## New discrepancies between core-js and BCD', '');
-  if (input.added.length === 0) {
-    lines.push('No new discrepancies.');
-  } else {
-    lines.push('| Feature | Module | Browser | core-js | BCD |', '| --- | --- | --- | --- | --- |');
-    for (const { feature, module, browser, coreJs, bcd } of input.added) {
-      lines.push(`| \`${feature}\` | \`${module}\` | ${browser} | ${coreJs} | ${bcd} |`);
-    }
-  }
-  if (input.failure !== undefined) {
-    lines.push(
-      '',
-      '## Failure',
-      '',
-      'A step failed, so the PR needs a decision: an entry in the lists of the generator, an exception in a test, or a fix.',
-      'If `test/compatgate.test.ts` fails on new ids after `@mdn/browser-compat-data` moved ahead of `@compatgate/core`,',
-      'wait for the next `@compatgate/core` release: its detector reads an older BCD snapshot.',
-      '',
-      FENCE,
-      input.failure,
-      FENCE,
-    );
-  }
-  lines.push('', 'Mark the PR ready for review to start CI: a PR of `GITHUB_TOKEN` starts no workflow.', '');
-  return lines.join('\n');
+  const { before, after } = input;
+  return [
+    'Daily update of the data sources.',
+    ...section(
+      'Updated packages',
+      input.updates.map(({ name, from, to }) => `- \`${name}\`: ${from} -> ${to}`),
+    ),
+    ...tableSection(JSON.parse(before.table) as Table, JSON.parse(after.table) as Table),
+    ...warningsSection(before.report, after.report),
+    ...discrepanciesSection(before.report, after.report),
+    ...failureSection(input.failures),
+    '',
+    'Mark the PR ready for review to start CI: a PR of `GITHUB_TOKEN` starts no workflow.',
+    '',
+  ].join('\n');
 }
 
 /** The parts of a registry document that the choice needs: `time` and the names of `versions`. */
 export interface Registry {
   time: Record<string, string>;
   versions: readonly string[];
+}
+
+/** The registry documents of the packages that the update follows. */
+export interface Registries {
+  coreJsCompat: Registry;
+  coreJs: Registry;
+  bcd: Registry;
+  core: Registry;
 }
 
 /** Whether `version` is published and at least `minAgeMinutes` old. */
@@ -201,17 +231,55 @@ export function newestMatured(
   minAgeMinutes: number,
   accept: (version: string) => boolean = () => true,
 ): string | undefined {
-  let best: string | undefined;
-  for (const version of registry.versions) {
-    // Prereleases are not an update for a pinned stable version.
-    if (!STABLE_VERSION.test(version) || !isMatured(registry, version, now, minAgeMinutes) || !accept(version)) {
-      continue;
-    }
-    if (best === undefined || compareVersions(version, best) > 0) {
-      best = version;
-    }
-  }
-  return best;
+  return (
+    registry.versions
+      // Prereleases are not an update for a pinned stable version.
+      .filter(
+        version => STABLE_VERSION.test(version) && isMatured(registry, version, now, minAgeMinutes) && accept(version),
+      )
+      .toSorted(compareVersions)
+      .at(-1)
+  );
+}
+
+const exact = (range: string): string => range.replace(/^[\^~]/, '');
+
+/**
+ * The updates to install: each followed package whose newest matured version is newer than the one in
+ * `package.json`. `core-js` has the version of `core-js-compat`, so that version must be old enough for both, and
+ * `core-js` moves only with `core-js-compat`.
+ */
+export function planUpdates(
+  manifest: Manifest,
+  registries: Registries,
+  now: number,
+  minAgeMinutes: number,
+): PlannedUpdate[] {
+  const current = { ...manifest.dependencies, ...manifest.devDependencies };
+  const from = (name: string): string => exact(current[name] ?? '0.0.0');
+  const update = (name: string, dev: boolean, to: string | undefined): PlannedUpdate[] =>
+    to !== undefined && compareVersions(to, from(name)) > 0 ? [{ name, from: from(name), to, dev }] : [];
+  const compat = update(
+    'core-js-compat',
+    false,
+    newestMatured(registries.coreJsCompat, now, minAgeMinutes, version =>
+      isMatured(registries.coreJs, version, now, minAgeMinutes),
+    ),
+  );
+  return [
+    ...compat,
+    ...compat.map(({ to }) => ({ name: 'core-js', from: from('core-js'), to, dev: true })),
+    ...update('@mdn/browser-compat-data', true, newestMatured(registries.bcd, now, minAgeMinutes)),
+    ...update('@compatgate/core', true, newestMatured(registries.core, now, minAgeMinutes)),
+  ];
+}
+
+/** The arguments of `pnpm add`: one command for `dependencies` and one for `devDependencies`, if each has updates. */
+export function installCommands(updates: readonly PlannedUpdate[]): string[][] {
+  return [false, true].flatMap(dev => {
+    const specs = updates.filter(update => update.dev === dev).map(({ name, to }) => `${name}@${to}`);
+    return specs.length === 0 ? [] : [['add', ...(dev ? ['--save-dev'] : []), '--save-exact', ...specs]];
+  });
 }
 
 /**
@@ -221,7 +289,7 @@ export function newestMatured(
  */
 export function readMinimumReleaseAge(workspaceYaml: string): number {
   const match = /^minimumReleaseAge:\s*(\d+)/m.exec(workspaceYaml);
-  return match?.[1] === undefined ? DEFAULT_RELEASE_AGE_MINUTES : Number(match[1]);
+  return match === null ? DEFAULT_RELEASE_AGE_MINUTES : Number(match[1]);
 }
 
 /**
@@ -230,14 +298,52 @@ export function readMinimumReleaseAge(workspaceYaml: string): number {
  * `core-js-compat` with the old table. The `devDependencies` (`@compatgate/core`, BCD) reach consumers only through
  * the table: a version bump without a change of the table or `dependencies` would release the same package again.
  */
-export function shouldBumpVersion(input: {
-  installed: boolean;
-  generated: boolean;
-  tested: boolean;
-  tableChanged: boolean;
-  dependenciesChanged: boolean;
-}): boolean {
-  return input.installed && input.generated && input.tested && (input.tableChanged || input.dependenciesChanged);
+export function shouldBumpVersion(failures: readonly string[], before: Snapshot, after: Snapshot): boolean {
+  return (
+    failures.length === 0 &&
+    (after.table !== before.table || JSON.stringify(after.dependencies) !== JSON.stringify(before.dependencies))
+  );
+}
+
+const failed = (failure: string | undefined): string[] => (failure === undefined ? [] : [failure]);
+
+/**
+ * Installs, generates and tests; returns the failure texts. Every install runs, so that the PR shows each of their
+ * failures. The generator needs the installed sources and the tests need the generated table, so each runs only
+ * when everything before it passed.
+ */
+function runSteps(updates: readonly PlannedUpdate[], run: Runner): string[] {
+  const failures = installCommands(updates).flatMap(args => failed(run('pnpm', args)));
+  for (const args of [['run', 'generate'], ['test']]) {
+    if (failures.length > 0) {
+      return failures;
+    }
+    failures.push(...failed(run('pnpm', args)));
+  }
+  return failures;
+}
+
+/**
+ * Runs the steps of the update and raises the patch when `shouldBumpVersion` allows. A failed step does not stop the
+ * update: its text goes into the description.
+ */
+export function applyUpdates(
+  updates: readonly PlannedUpdate[],
+  io: { run: Runner; snapshot: () => Snapshot },
+): { before: Snapshot; after: Snapshot; failures: string[] } {
+  const before = io.snapshot();
+  const failures = runSteps(updates, io.run);
+  const after = io.snapshot();
+  if (shouldBumpVersion(failures, before, after)) {
+    // The version of `main`, then one patch: a rerun from the same `main` gives the same version.
+    failures.push(...failed(io.run('npm', ['version', 'patch', '--no-git-tag-version', '--ignore-scripts'])));
+  }
+  return { before, after, failures };
+}
+
+/** Outside the working tree: the PR action commits every new file that it finds there. */
+export function bodyPath(env: NodeJS.ProcessEnv): string {
+  return path.join(env['RUNNER_TEMP'] ?? tmpdir(), 'update-pr-body.md');
 }
 
 export async function fetchRegistry(name: string): Promise<Registry> {
@@ -249,24 +355,33 @@ export async function fetchRegistry(name: string): Promise<Registry> {
   return { time: document.time, versions: Object.keys(document.versions) };
 }
 
-/** Runs a command; returns its failure text, or `undefined` on success. */
+async function fetchRegistries(): Promise<Registries> {
+  const [coreJsCompat, coreJs, bcd, core] = await Promise.all([
+    fetchRegistry('core-js-compat'),
+    fetchRegistry('core-js'),
+    fetchRegistry('@mdn/browser-compat-data'),
+    fetchRegistry('@compatgate/core'),
+  ]);
+  return { coreJsCompat, coreJs, bcd, core };
+}
+
+/** Runs a command in the repository; returns its failure text, or `undefined` on success. */
 export function run(command: string, args: string[]): string | undefined {
   try {
     execFileSync(command, args, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe', maxBuffer: 64 * 1024 * 1024 });
     return undefined;
   } catch (error) {
-    const { stdout, stderr } = error as { stdout?: string; stderr?: string };
-    const output = `${stdout ?? ''}${stderr ?? ''}`.trim();
+    // A command that does not start has no output: `join` reads a missing stream as empty.
+    const { stdout, stderr } = error as { stdout?: string | null; stderr?: string | null };
+    const output = [stdout, stderr].join('').trim();
     // The end of the output holds the reason; the PR description has a size limit.
     return `\`${command} ${args.join(' ')}\` failed:\n${output.slice(-4000)}`;
   }
 }
 
-function readJson<T>(file: string): T {
-  return JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')) as T;
+function readText(file: string): string {
+  return readFileSync(path.join(ROOT, file), 'utf8');
 }
-
-export type ReportLists = Pick<Report, 'discrepancies' | 'freeIdentifiers' | 'unresolvedReads'>;
 
 /**
  * The lists of a report file. A missing file means a first run and gives empty lists; a malformed file throws,
@@ -286,109 +401,35 @@ export function readReport(file: string): ReportLists {
   return { discrepancies, freeIdentifiers, unresolvedReads };
 }
 
-function readText(file: string): string {
-  return readFileSync(path.join(ROOT, file), 'utf8');
+function snapshot(): Snapshot {
+  return {
+    table: readText('table.json'),
+    dependencies: (JSON.parse(readText('package.json')) as Manifest).dependencies,
+    report: readReport(path.join(ROOT, 'report.json')),
+  };
 }
-
-const exact = (range: string): string => range.replace(/^[\^~]/, '');
 
 /**
  * Updates the data sources, regenerates the table, writes the PR description and prints `updated=` and `body-path=`
- * for `$GITHUB_OUTPUT`. A failed step does not stop the script: its text goes into the description.
+ * for `$GITHUB_OUTPUT`. It has no test: it needs the registry and pnpm, so it keeps no decision of its own.
  */
 export async function main(): Promise<void> {
-  const manifest = readJson<Manifest>('package.json');
-  const dependenciesBefore = JSON.stringify(manifest.dependencies);
-  const age = readMinimumReleaseAge(readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8'));
-  const now = Date.now();
-
-  const [compatTime, coreJsTime, bcdTime, coreTime] = await Promise.all([
-    fetchRegistry('core-js-compat'),
-    fetchRegistry('core-js'),
-    fetchRegistry('@mdn/browser-compat-data'),
-    fetchRegistry('@compatgate/core'),
-  ]);
-
-  const current = { ...manifest.dependencies, ...manifest.devDependencies };
-  const targets: { name: string; dev: boolean; to: string | undefined }[] = [
-    // `core-js` has the version of `core-js-compat`, so the version must be old enough for both.
-    {
-      name: 'core-js-compat',
-      dev: false,
-      to: newestMatured(compatTime, now, age, version => isMatured(coreJsTime, version, now, age)),
-    },
-    { name: '@mdn/browser-compat-data', dev: true, to: newestMatured(bcdTime, now, age) },
-    { name: '@compatgate/core', dev: true, to: newestMatured(coreTime, now, age) },
-  ];
-
-  const updates: (Update & { dev: boolean })[] = [];
-  for (const { name, dev, to } of targets) {
-    const from = exact(current[name] ?? '0.0.0');
-    if (to !== undefined && compareVersions(to, from) > 0) {
-      updates.push({ name, from, to, dev });
-      if (name === 'core-js-compat') {
-        updates.push({ name: 'core-js', from: exact(current['core-js'] ?? '0.0.0'), to, dev: true });
-      }
-    }
-  }
-
+  const updates = planUpdates(
+    JSON.parse(readText('package.json')) as Manifest,
+    await fetchRegistries(),
+    Date.now(),
+    readMinimumReleaseAge(readText('pnpm-workspace.yaml')),
+  );
   if (updates.length === 0) {
     console.error('No new version is old enough to install.');
     console.log('updated=false');
     return;
   }
-
-  const reportFile = path.join(ROOT, 'report.json');
-  const before = readReport(reportFile);
-  const tableBefore = readText('table.json');
-  const failures: string[] = [];
-  const record = (failure: string | undefined): boolean => {
-    if (failure !== undefined) {
-      failures.push(failure);
-    }
-    return failure === undefined;
-  };
-
-  const specs = (dev: boolean): string[] =>
-    updates.filter(update => update.dev === dev).map(({ name, to }) => `${name}@${to}`);
-  let installed = true;
-  for (const dev of [false, true]) {
-    if (specs(dev).length > 0) {
-      installed =
-        record(run('pnpm', ['add', ...(dev ? ['--save-dev'] : []), '--save-exact', ...specs(dev)])) && installed;
-    }
-  }
-  const generated = installed && record(run('pnpm', ['run', 'generate']));
-  const tested = generated && record(run('pnpm', ['test']));
-  const tableAfter = readText('table.json');
-  // The version of `main`, then one patch: a rerun from the same `main` gives the same version.
-  const bump = shouldBumpVersion({
-    installed,
-    generated,
-    tested,
-    tableChanged: tableAfter !== tableBefore,
-    dependenciesChanged: JSON.stringify(readJson<Manifest>('package.json').dependencies) !== dependenciesBefore,
-  });
-  if (bump) {
-    record(run('npm', ['version', 'patch', '--no-git-tag-version', '--ignore-scripts']));
-  }
-
-  const after = readReport(reportFile);
-  const body = prBody({
-    updates,
-    added: newDiscrepancies(before.discrepancies, after.discrepancies),
-    warnings: {
-      freeIdentifiers: newWarnings(before.freeIdentifiers, after.freeIdentifiers),
-      unresolvedReads: newWarnings(before.unresolvedReads, after.unresolvedReads),
-    },
-    table: { before: JSON.parse(tableBefore) as Table, after: JSON.parse(tableAfter) as Table },
-    ...(failures.length > 0 ? { failure: failures.join('\n\n') } : {}),
-  });
-  // Outside the working tree: the PR action commits every new file that it finds there.
-  const bodyPath = path.join(process.env['RUNNER_TEMP'] ?? tmpdir(), 'update-pr-body.md');
-  writeFileSync(bodyPath, body);
+  const { before, after, failures } = applyUpdates(updates, { run, snapshot });
+  const file = bodyPath(process.env);
+  writeFileSync(file, prBody({ updates, before, after, failures }));
   console.log('updated=true');
-  console.log(`body-path=${bodyPath}`);
+  console.log(`body-path=${file}`);
 }
 
 if (import.meta.main) {

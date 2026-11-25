@@ -1017,3 +1017,18 @@ test('a loop variable with an initializer goes to unresolved', () => {
     /^line 3: defineBuiltIn with an object that is not a constant$/,
   );
 });
+
+test('only the last expression after commas is the value of a name', () => {
+  const result = findDefinitions(`var define = (0, require('../internals/define-built-in'), wrap);
+    define(Array.prototype, 'at', function () {});`);
+  assert.deepEqual(result.triples, []);
+  assert.deepEqual(result.unresolved, []);
+});
+
+test('a private member is not an object', () => {
+  assertOneUnresolved(
+    `var defineBuiltIn = require('../internals/define-built-in');
+    class A { #p; m() { defineBuiltIn(this.#p, 'at', function () {}); } }`,
+    /^line 2: defineBuiltIn with an object that is not a constant$/,
+  );
+});

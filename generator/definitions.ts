@@ -3,6 +3,7 @@ import {
   type AnyNode,
   type AssignmentExpression,
   type CallExpression,
+  type CatchClause,
   type Expression,
   type Function as FunctionNode,
   type LogicalExpression,
@@ -13,6 +14,8 @@ import {
   type Property,
   type SpreadElement,
   type Super,
+  type UpdateExpression,
+  type VariableDeclarator,
 } from 'acorn';
 import { isDeepStrictEqual } from 'node:util';
 import { INTERNAL_OBJECTS } from './lists.ts';
@@ -85,14 +88,13 @@ type Target = { kind: 'global' } | { kind: 'object'; object: string; prototype: 
 const GLOBAL: Target = { kind: 'global' };
 
 /**
- * Where an expression comes from, with the property accesses after its base. `values` is a name that receives several
- * plain values: only `object` can still resolve it, by comparing what each value gives.
+ * Where an expression comes from, with the property accesses after its base. `values` is a name that is not a constant
+ * and receives only plain values: only `object` can still resolve it, when all its values give one object.
  */
 type Trace =
   | { kind: 'name'; name: string; path: string[] }
   | { kind: 'require'; directory: string; name: string; path: string[] }
   | { kind: 'call'; call: CallExpression; path: string[] }
-  | { kind: 'string'; value: string; path: string[] }
   | { kind: 'values'; name: string; path: string[] };
 
 /** One step of `trace`: the node to follow next, or the end of the walk. */
@@ -113,21 +115,15 @@ type NodeOf<T extends AnyNode['type']> = Extract<AnyNode, { type: T }>;
 
 /** The nodes that bind names, each with what it binds. */
 const BINDERS: { readonly [T in AnyNode['type']]?: (node: NodeOf<T>) => Binding[] } = {
-  VariableDeclarator: node =>
-    node.id.type === 'Identifier'
-      ? [{ kind: 'declare', name: node.id.name, value: node.init ?? null }]
-      : unseen('declare unseen', [node.id]),
+  VariableDeclarator: declaratorBindings,
   FunctionDeclaration: functionBindings,
   FunctionExpression: functionBindings,
   ArrowFunctionExpression: functionBindings,
-  ClassDeclaration: node => unseen('declare unseen', node.id ? [node.id] : []),
-  ClassExpression: node => unseen('declare unseen', node.id ? [node.id] : []),
-  CatchClause: node => unseen('declare unseen', node.param ? [node.param] : []),
-  AssignmentExpression: node =>
-    node.operator === '=' && node.left.type === 'Identifier'
-      ? [{ kind: 'assign', name: node.left.name, value: node.right }]
-      : unseen('assign unseen', [node.left]),
-  UpdateExpression: node => unseen('assign unseen', node.argument.type === 'Identifier' ? [node.argument] : []),
+  ClassDeclaration: classBindings,
+  ClassExpression: classBindings,
+  CatchClause: catchBindings,
+  AssignmentExpression: assignmentBindings,
+  UpdateExpression: updateBindings,
   ForInStatement: loopBindings,
   ForOfStatement: loopBindings,
 };
@@ -140,6 +136,31 @@ function bindings(node: AnyNode): Binding[] {
 
 function unseen(kind: 'declare unseen' | 'assign unseen', patterns: readonly Pattern[]): Binding[] {
   return patterns.flatMap(patternNames).map(name => ({ kind, name }));
+}
+
+function declaratorBindings(node: VariableDeclarator): Binding[] {
+  return node.id.type === 'Identifier'
+    ? [{ kind: 'declare', name: node.id.name, value: node.init ?? null }]
+    : unseen('declare unseen', [node.id]);
+}
+
+function classBindings(node: NodeOf<'ClassDeclaration' | 'ClassExpression'>): Binding[] {
+  return unseen('declare unseen', node.id ? [node.id] : []);
+}
+
+function catchBindings(node: CatchClause): Binding[] {
+  return unseen('declare unseen', node.param ? [node.param] : []);
+}
+
+/** Only `name = value` gives a value that the parser sees; `+=`, a pattern or a member do not. */
+function assignmentBindings(node: AssignmentExpression): Binding[] {
+  return node.operator === '=' && node.left.type === 'Identifier'
+    ? [{ kind: 'assign', name: node.left.name, value: node.right }]
+    : unseen('assign unseen', [node.left]);
+}
+
+function updateBindings(node: UpdateExpression): Binding[] {
+  return unseen('assign unseen', node.argument.type === 'Identifier' ? [node.argument] : []);
 }
 
 /** A function name and the parameters receive values that the parser cannot see. */
@@ -478,8 +499,6 @@ export class Scope {
         return assignmentStep(node);
       case 'CallExpression':
         return { end: this.#callTrace(node, path) };
-      case 'Literal':
-        return { end: typeof node.value === 'string' ? { kind: 'string', value: node.value, path } : null };
       default:
         return { end: null };
     }
@@ -517,8 +536,7 @@ export class Scope {
       return { end: null };
     }
     if (value === null) {
-      const known = !this.#opaque.has(name) && this.#valuesOf(name).length > 0;
-      return { end: known ? { kind: 'values', name, path } : null };
+      return { end: this.#opaque.has(name) ? null : { kind: 'values', name, path } };
     }
     seen.add(name);
     return { next: value };

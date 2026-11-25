@@ -48,6 +48,19 @@ test('pickEntry ignores core-js/modules entries', () => {
   assert.equal(pickEntry('es.array.flat', { 'core-js/modules/es.array.flat': ['es.array.flat'] }), undefined);
 });
 
+test('pickEntry prefers fewer modules to a shorter path, and the first entry on a full tie', () => {
+  const entries = {
+    'core-js/stable/a/b': ['es.a', 'es.b'],
+    'core-js/stable/a/be': ['es.a', 'es.b'],
+    'core-js/stable/a/long-path': ['es.a'],
+    'core-js/stable/a': ['es.a', 'es.c'],
+  };
+  assert.equal(pickEntry('es.a', entries)?.path, 'core-js/stable/a/long-path');
+  assert.equal(pickEntry('es.b', entries)?.path, 'core-js/stable/a/b');
+  const tie = { 'core-js/stable/x': ['es.x'], 'core-js/stable/y': ['es.x'] };
+  assert.equal(pickEntry('es.x', tie)?.path, 'core-js/stable/x');
+});
+
 const READ_CASES = {
   'free identifier': `Iterator;`,
   getBuiltIn: `var getBuiltIn = require('../internals/get-built-in'); getBuiltIn('Iterator');`,
@@ -64,6 +77,10 @@ const READ_CASES = {
   property: `var o = { Iterator: 1 }; o.Iterator; o.Iterator = 2;`,
   'local getBuiltIn': `function getBuiltIn() {} getBuiltIn('Iterator');`,
   'local globalThis': `var globalThis = {}; globalThis.Iterator;`,
+  '$ without options': `var $ = require('../internals/export'); $();`,
+  'other helper': `var isCallable = require('../internals/is-callable'); isCallable('Iterator');`,
+  'member of another global': `self.Iterator;`,
+  'member of another internal': `var store = require('../internals/shared-store'); store.Iterator;`,
 };
 
 const reads = coreJsFixture(
@@ -109,6 +126,16 @@ test('a property key or a member after a dot is not a free read', () => {
   const found = freeReads([fileOf('property')]);
   assert.ok(!found.has('Iterator'));
   assert.ok(!found.has('o'));
+});
+
+test('a call of $ without options reads nothing', () => {
+  assert.deepEqual(readsOf('$ without options'), new Set());
+});
+
+test('only globalThis and the reading helpers name a read global', () => {
+  for (const form of ['other helper', 'member of another global', 'member of another internal'] as const) {
+    assert.ok(!readsOf(form).has('Iterator'), form);
+  }
 });
 
 test('a helper is recognised by its file, not by its variable name', () => {

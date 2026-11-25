@@ -170,7 +170,7 @@ export function findDefinitions(source: string): Definitions {
     }
     const name = scope.callName(call);
     if (name !== undefined) {
-      readCall(scope, result, name, call);
+      READERS[name](scope, result, call, name);
       continue;
     }
     const possible = scope.possibleCallName(call);
@@ -750,9 +750,10 @@ class Collector {
     }
   }
 
+  /** `findDefinitions` parses with locations, so every node has a line, and the line is in the source. */
   fail(node: Node, name: CallName, reason: string): void {
-    const line = node.loc?.start.line ?? 0;
-    this.#unresolved.push({ message: `line ${line}: ${name} ${reason}`, text: (this.#lines[line - 1] ?? '').trim() });
+    const { line } = node.loc!.start;
+    this.#unresolved.push({ message: `line ${line}: ${name} ${reason}`, text: this.#lines[line - 1]!.trim() });
   }
 
   require(directory: string, name: string): void {
@@ -803,163 +804,161 @@ function member(target: Target, name: string): Triple {
   return { kind: target.prototype ? 'proto' : 'static', object: target.object, member: name };
 }
 
-function readCall(scope: Scope, result: Collector, name: CallName, call: CallExpression): void {
-  const args = call.arguments;
-  switch (name) {
-    case '$':
-      readExport(scope, result, call);
-      return;
-    case 'defineBuiltIn':
-    case 'defineBuiltInAccessor': {
-      const target = scope.object(args[0]);
-      const key = scope.key(args[1]);
-      if (target === null) {
-        result.fail(call, name, 'with an object that is not a constant');
-      } else if (key === null) {
-        result.fail(call, name, 'with a key that is not a constant');
-      } else {
-        result.add(member(target, key));
-      }
-      return;
-    }
-    case 'defineBuiltIns':
-      readBuiltIns(scope, result, call);
-      return;
-    case 'exportTypedArrayMethod':
-    case 'exportTypedArrayStaticMethod': {
-      const key = scope.key(args[0]);
-      if (key === null) {
-        result.fail(call, name, 'with a key that is not a constant');
-      } else {
-        result.add({ kind: name === 'exportTypedArrayMethod' ? 'proto' : 'static', object: 'TypedArray', member: key });
-      }
-      return;
-    }
-    case 'defineWellKnownSymbol':
-    case 'collection':
-    case 'setSpecies':
-    case 'fixRegExpWellKnownSymbolLogic': {
-      const value = scope.string(args[0]);
-      if (value === null) {
-        result.fail(call, name, 'with a name that is not a constant');
-      } else if (name === 'defineWellKnownSymbol') {
-        result.add({ kind: 'static', object: 'Symbol', member: value });
-      } else if (name === 'collection') {
-        result.add({ kind: 'global', name: value });
-      } else if (name === 'fixRegExpWellKnownSymbolLogic') {
-        // The helper replaces `String.prototype[KEY]` and `RegExp.prototype[@@KEY]` together.
-        result.add({ kind: 'proto', object: 'String', member: value });
-        result.add({ kind: 'proto', object: 'RegExp', member: `@@${value}` });
-      } else {
-        result.add({ kind: 'static', object: value, member: '@@species' });
-      }
+/** Reads one call of a table helper into triples, or into `unresolved` when its arguments are not constants. */
+type Reader = (scope: Scope, result: Collector, call: CallExpression, name: CallName) => void;
+
+const READERS: Readonly<Record<CallName, Reader>> = {
+  $: readExport,
+  defineBuiltIn: readBuiltIn,
+  defineBuiltInAccessor: readBuiltIn,
+  defineBuiltIns: readBuiltIns,
+  exportTypedArrayMethod: readTypedArrayMethod('proto'),
+  exportTypedArrayStaticMethod: readTypedArrayMethod('static'),
+  defineWellKnownSymbol: readName(value => [{ kind: 'static', object: 'Symbol', member: value }]),
+  collection: readName(value => [{ kind: 'global', name: value }]),
+  setSpecies: readName(value => [{ kind: 'static', object: value, member: '@@species' }]),
+  // The helper replaces `String.prototype[KEY]` and `RegExp.prototype[@@KEY]` together.
+  fixRegExpWellKnownSymbolLogic: readName(value => [
+    { kind: 'proto', object: 'String', member: value },
+    { kind: 'proto', object: 'RegExp', member: `@@${value}` },
+  ]),
+  createTypedArrayConstructor: readTypedArrayConstructor,
+  // The helper takes no arguments: it always targets `Symbol.prototype[@@toPrimitive]`.
+  defineSymbolToPrimitive: always({ kind: 'proto', object: 'Symbol', member: '@@toPrimitive' }),
+  defineIterator: readIterator,
+  setToStringTag: readToStringTag,
+  addToUnscopables: always({ kind: 'proto', object: 'Array', member: '@@unscopables' }),
+};
+
+function always(triple: Triple): Reader {
+  return (_scope, result) => result.add(triple);
+}
+
+/** A helper whose first argument is a name, such as `setSpecies('Array')`. */
+function readName(triples: (value: string) => Triple[]): Reader {
+  return (scope, result, call, name) => {
+    const value = scope.string(call.arguments[0]);
+    if (value === null) {
+      result.fail(call, name, 'with a name that is not a constant');
       return;
     }
-    case 'createTypedArrayConstructor': {
-      // `createTypedArrayConstructor(TYPE, wrapper, CLAMPED)` names the constructor `TYPE + 'Clamped'? + 'Array'`.
-      const value = scope.string(args[0]);
-      const clamped = scope.truthy(args[2]);
-      if (value === null) {
-        result.fail(call, name, 'with a name that is not a constant');
-      } else if (clamped === null) {
-        result.fail(call, name, 'with a CLAMPED argument that is not a constant');
-      } else {
-        result.add({ kind: 'global', name: `${value}${clamped ? 'Clamped' : ''}Array` });
-      }
-      return;
+    for (const triple of triples(value)) {
+      result.add(triple);
     }
-    case 'defineSymbolToPrimitive':
-      // The helper takes no arguments: it always targets `Symbol.prototype[@@toPrimitive]`.
-      result.add({ kind: 'proto', object: 'Symbol', member: '@@toPrimitive' });
-      return;
-    case 'defineIterator':
-      readIterator(scope, result, call);
-      return;
-    case 'setToStringTag':
-      readToStringTag(scope, result, call);
-      return;
-    case 'addToUnscopables':
-      result.add({ kind: 'proto', object: 'Array', member: '@@unscopables' });
-      return;
+  };
+}
+
+/** `defineBuiltIn(O, key, value)` and `defineBuiltInAccessor(O, key, descriptor)`. */
+function readBuiltIn(scope: Scope, result: Collector, call: CallExpression, name: CallName): void {
+  const target = scope.object(call.arguments[0]);
+  const key = scope.key(call.arguments[1]);
+  if (target === null) {
+    result.fail(call, name, 'with an object that is not a constant');
+  } else if (key === null) {
+    result.fail(call, name, 'with a key that is not a constant');
+  } else {
+    result.add(member(target, key));
+  }
+}
+
+function readTypedArrayMethod(kind: 'proto' | 'static'): Reader {
+  return (scope, result, call, name) => {
+    const key = scope.key(call.arguments[0]);
+    if (key === null) {
+      result.fail(call, name, 'with a key that is not a constant');
+    } else {
+      result.add({ kind, object: 'TypedArray', member: key });
+    }
+  };
+}
+
+/** `createTypedArrayConstructor(TYPE, wrapper, CLAMPED)` names the constructor `TYPE + 'Clamped'? + 'Array'`. */
+function readTypedArrayConstructor(scope: Scope, result: Collector, call: CallExpression, name: CallName): void {
+  const value = scope.string(call.arguments[0]);
+  const clamped = scope.truthy(call.arguments[2]);
+  if (value === null) {
+    result.fail(call, name, 'with a name that is not a constant');
+  } else if (clamped === null) {
+    result.fail(call, name, 'with a CLAMPED argument that is not a constant');
+  } else {
+    result.add({ kind: 'global', name: `${value}${clamped ? 'Clamped' : ''}Array` });
   }
 }
 
 /** `$(options, source)`: the options name the object, the keys of the source are the members. */
 function readExport(scope: Scope, result: Collector, call: CallExpression): void {
   const [options, source] = call.arguments;
-  if (options?.type !== 'ObjectExpression') {
-    result.fail(call, '$', 'with options that are not an object literal');
-    return;
+  const target = exportTarget(scope, options);
+  if ('reason' in target) {
+    result.fail(call, '$', target.reason);
+  } else {
+    readSource(scope, result, call, '$', target, source);
   }
-  if (options.properties.some(property => property.type !== 'Property' || property.computed)) {
-    result.fail(call, '$', 'with options that have a spread or a computed key');
-    return;
+}
+
+/** The object that `$` exports to, or why the parser cannot tell it. */
+function exportTarget(scope: Scope, options: Argument): Target | { reason: string } {
+  if (options?.type !== 'ObjectExpression') {
+    return { reason: 'with options that are not an object literal' };
+  }
+  if (options.properties.some(property => staticProperty(property) === null)) {
+    return { reason: 'with options that have a spread or a computed key' };
   }
   const global = scope.truthy(option(options, 'global'));
   const stat = scope.truthy(option(options, 'stat'));
   if (global === null || stat === null) {
-    result.fail(call, '$', 'with a global or stat option that is not a constant');
-    return;
+    return { reason: 'with a global or stat option that is not a constant' };
   }
-  let target: Target;
   if (global) {
-    target = { kind: 'global' };
-  } else {
-    const object = scope.string(option(options, 'target'));
-    if (object === null) {
-      result.fail(call, '$', 'with a target that is not a constant');
-      return;
-    }
-    // Without `stat`, the export goes to the prototype even when `proto` is missing.
-    target = { kind: 'object', object, prototype: !stat };
+    return GLOBAL;
   }
-  if (source?.type !== 'ObjectExpression') {
-    result.fail(call, '$', 'with a source that is not an object literal');
-    return;
-  }
-  for (const key of sourceKeys(scope, result, source, '$')) {
-    result.add(member(target, key));
-  }
+  const object = scope.string(option(options, 'target'));
+  // Without `stat`, the export goes to the prototype even when `proto` is missing.
+  return object === null
+    ? { reason: 'with a target that is not a constant' }
+    : { kind: 'object', object, prototype: !stat };
 }
 
 /** `defineBuiltIns(O, source, options)` calls `defineBuiltIn(O, key, …)` for each key of the source. */
-function readBuiltIns(scope: Scope, result: Collector, call: CallExpression): void {
+function readBuiltIns(scope: Scope, result: Collector, call: CallExpression, name: CallName): void {
   const [object, source] = call.arguments;
   const target = scope.object(object);
   if (target === null) {
-    result.fail(call, 'defineBuiltIns', 'with an object that is not a constant');
-    return;
-  }
-  if (source?.type !== 'ObjectExpression') {
-    result.fail(call, 'defineBuiltIns', 'with a source that is not an object literal');
-    return;
-  }
-  for (const key of sourceKeys(scope, result, source, 'defineBuiltIns')) {
-    result.add(member(target, key));
+    result.fail(call, name, 'with an object that is not a constant');
+  } else {
+    readSource(scope, result, call, name, target, source);
   }
 }
 
-/** The keys of an object literal; a key that the parser cannot compute goes to `unresolved`. */
-function sourceKeys(scope: Scope, result: Collector, source: ObjectExpression, name: CallName): string[] {
-  const keys: string[] = [];
+/** A member on the target for each key of an object literal; a key that the parser cannot compute goes to `unresolved`. */
+function readSource(
+  scope: Scope,
+  result: Collector,
+  call: CallExpression,
+  name: CallName,
+  target: Target,
+  source: Argument,
+): void {
+  if (source?.type !== 'ObjectExpression') {
+    result.fail(call, name, 'with a source that is not an object literal');
+    return;
+  }
   for (const property of source.properties) {
-    let key: string | null = null;
-    if (property.type === 'Property') {
-      if (property.computed) {
-        key = scope.key(property.key);
-      } else if (property.key.type === 'Identifier') {
-        key = property.key.name;
-      } else if (property.key.type === 'Literal') {
-        key = String(property.key.value);
-      }
-    }
+    const key = sourceKey(scope, property);
     if (key === null) {
       result.fail(property, name, 'with a source key that is not a constant');
     } else {
-      keys.push(key);
+      result.add(member(target, key));
     }
   }
-  return keys;
+}
+
+function sourceKey(scope: Scope, property: Property | SpreadElement): string | null {
+  if (property.type === 'Property' && property.computed) {
+    return scope.key(property.key);
+  }
+  const known = staticProperty(property);
+  return known === null ? null : known.key;
 }
 
 /** The key and the value of a property whose key is written out: `{ a: 1 }` or `{ 'a': 1 }`. */

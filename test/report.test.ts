@@ -175,3 +175,39 @@ test('the version report skips features that BCD does not describe with support 
     ['api.Ok'],
   );
 });
+
+// The feature decides first: a later feature with an earlier module must still come second.
+test('the version report orders by feature before module, whatever the table order', () => {
+  const coreJs: CoreJs = {
+    root: '',
+    version: '0.0.0',
+    modules: ['es.a', 'es.b'],
+    data: { 'es.a': { chrome: '1' }, 'es.b': { chrome: '1' } },
+    entries: {},
+  };
+  const support = { chrome: { version_added: '2' } };
+  const bcd = { api: { A: { __compat: { support } }, B: { __compat: { support } } } };
+  const rowsA = { 'api.A': { modules: ['es.b'], dependencies: [] } };
+  const rowsB = { 'api.B': { modules: ['es.a'], dependencies: [] } };
+  for (const features of [
+    { ...rowsA, ...rowsB },
+    { ...rowsB, ...rowsA },
+  ]) {
+    const table: Table = { coreJs: '0.0.0', bcd: '1.0.0', features };
+    assert.deepEqual(
+      versionReport(table, coreJs, bcd).map(item => `${item.feature} ${item.module}`),
+      ['api.A es.b', 'api.B es.a'],
+    );
+  }
+});
+
+test('the version report skips a module that core-js has no data for', () => {
+  const table: Table = {
+    coreJs: '0.0.0',
+    bcd: '1.0.0',
+    features: { 'api.A': { modules: ['es.unknown', 'constructor'], dependencies: [] } },
+  };
+  const coreJs: CoreJs = { root: '', version: '0.0.0', modules: [], data: {}, entries: {} };
+  const bcd = { api: { A: { __compat: { support: { chrome: { version_added: '2' } } } } } };
+  assert.deepEqual(versionReport(table, coreJs, bcd), []);
+});

@@ -1,5 +1,6 @@
 import type { Table } from '../src/table.ts';
 import { compareVersions } from '../src/versions.ts';
+import { isRecord, own } from './guards.ts';
 import type { CoreJs } from './types.ts';
 
 export interface Discrepancy {
@@ -61,25 +62,17 @@ const BROWSERS: ReadonlyArray<readonly [coreJs: string, bcd: string]> = [
 
 const VERSION = /^\d+(?:\.\d+)*$/;
 
+/** A statement with `flags`, `prefix` or `alternative_name` describes support that unchanged code does not get. */
+function isPlainStatement(item: unknown): item is Record<string, unknown> {
+  return isRecord(item) && !['flags', 'prefix', 'alternative_name'].some(key => Object.hasOwn(item, key));
+}
+
 /**
- * `version_added` of the first plain support statement, as a plain version. A statement with `flags`, `prefix` or
- * `alternative_name` describes support that unchanged code does not get, so it does not count. `true`, `false`,
- * `null` and `preview` say nothing comparable; `≤79` is read as `79`, the latest version that it allows.
+ * `version_added` of the first plain support statement, as a plain version. `true`, `false`, `null` and `preview` say
+ * nothing comparable; `≤79` is read as `79`, the latest version that it allows.
  */
 function addedIn(support: unknown): string | undefined {
-  const statements: unknown[] = Array.isArray(support) ? support : [support];
-  const statement = statements.find(
-    item =>
-      typeof item === 'object' &&
-      item !== null &&
-      !Object.hasOwn(item, 'flags') &&
-      !Object.hasOwn(item, 'prefix') &&
-      !Object.hasOwn(item, 'alternative_name'),
-  );
-  if (statement === undefined) {
-    return undefined;
-  }
-  const added = (statement as { version_added?: unknown }).version_added;
+  const added = (Array.isArray(support) ? support : [support]).find(isPlainStatement)?.version_added;
   if (typeof added !== 'string') {
     return undefined;
   }
@@ -90,12 +83,27 @@ function addedIn(support: unknown): string | undefined {
 function supportOf(bcd: object, id: string): Record<string, unknown> | undefined {
   let node: unknown = bcd;
   for (const key of [...id.split('.'), '__compat', 'support']) {
-    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, key)) {
-      return undefined;
-    }
-    node = (node as Record<string, unknown>)[key];
+    node = isRecord(node) ? own(node, key) : undefined;
   }
-  return typeof node === 'object' && node !== null ? (node as Record<string, unknown>) : undefined;
+  return isRecord(node) ? node : undefined;
+}
+
+function moduleDiscrepancies(
+  feature: string,
+  module: string,
+  support: Record<string, unknown>,
+  coreJs: CoreJs,
+): Discrepancy[] {
+  const targets = own(coreJs.data, module) ?? {};
+  const result: Discrepancy[] = [];
+  for (const [browser, bcdBrowser] of BROWSERS) {
+    const native = own(targets, browser);
+    const added = addedIn(own(support, bcdBrowser));
+    if (native !== undefined && added !== undefined && compareVersions(native, added) < 0) {
+      result.push({ feature, module, browser, coreJs: native, bcd: added });
+    }
+  }
+  return result;
 }
 
 /**
@@ -106,17 +114,9 @@ export function versionReport(table: Table, coreJs: CoreJs, bcd: object): Discre
   const result: Discrepancy[] = [];
   for (const [feature, row] of Object.entries(table.features)) {
     const support = supportOf(bcd, feature);
-    if (support === undefined) {
-      continue;
-    }
-    for (const module of row.modules) {
-      const targets = Object.hasOwn(coreJs.data, module) ? coreJs.data[module]! : {};
-      for (const [browser, bcdBrowser] of BROWSERS) {
-        const native = Object.hasOwn(targets, browser) ? targets[browser] : undefined;
-        const added = Object.hasOwn(support, bcdBrowser) ? addedIn(support[bcdBrowser]) : undefined;
-        if (native !== undefined && added !== undefined && compareVersions(native, added) < 0) {
-          result.push({ feature, module, browser, coreJs: native, bcd: added });
-        }
+    if (support !== undefined) {
+      for (const module of row.modules) {
+        result.push(...moduleDiscrepancies(feature, module, support, coreJs));
       }
     }
   }

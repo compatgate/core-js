@@ -1,3 +1,4 @@
+import { isRecord } from './guards.ts';
 import type { Triple } from './triple.ts';
 
 function candidates(triple: Triple): string[] {
@@ -39,22 +40,22 @@ export function findIds(triple: Triple, ids: ReadonlySet<string>): string[] {
   return result;
 }
 
+function collect(node: object, id: string, ids: Set<string>): void {
+  for (const [key, value] of Object.entries(node)) {
+    if (key === '__compat') {
+      ids.add(id);
+    } else if (isRecord(value)) {
+      collect(value, `${id}.${key}`, ids);
+    }
+  }
+}
+
 /** Every dot-joined path to an object with `__compat`. The top-level `__meta` and `browsers` are not features. */
 export function bcdIds(bcd: object): Set<string> {
   const ids = new Set<string>();
-  const stack: { node: object; id: string }[] = [];
   for (const [key, value] of Object.entries(bcd)) {
-    if (key !== '__meta' && key !== 'browsers' && typeof value === 'object' && value !== null) {
-      stack.push({ node: value, id: key });
-    }
-  }
-  for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
-    for (const [key, value] of Object.entries(item.node)) {
-      if (key === '__compat') {
-        ids.add(item.id);
-      } else if (typeof value === 'object' && value !== null) {
-        stack.push({ node: value, id: `${item.id}.${key}` });
-      }
+    if (key !== '__meta' && key !== 'browsers' && isRecord(value)) {
+      collect(value, key, ids);
     }
   }
   return ids;

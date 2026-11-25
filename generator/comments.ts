@@ -29,7 +29,7 @@ const COMMENT = /^\s*`([^`]+)`\s+([A-Za-z-]+)/;
 const PROTO_BRACKET = new RegExp(`^(%TypedArray%|${IDENTIFIER})\\.prototype\\[(@@${IDENTIFIER})\\]$`);
 const PROTO_DOT = new RegExp(`^(%TypedArray%|${IDENTIFIER})\\.prototype\\.(${MEMBER})$`);
 const STATIC = new RegExp(`^(${IDENTIFIER})\\.(${MEMBER})$`);
-const GLOBAL = new RegExp(`^(${IDENTIFIER})$`);
+const GLOBAL = new RegExp(`^${IDENTIFIER}$`);
 
 function parsePath(text: string): Triple | undefined {
   const proto = PROTO_BRACKET.exec(text) ?? PROTO_DOT.exec(text);
@@ -40,11 +40,7 @@ function parsePath(text: string): Triple | undefined {
   if (staticMember) {
     return { kind: 'static', object: staticMember[1]!, member: staticMember[2]! };
   }
-  const global = GLOBAL.exec(text);
-  if (global) {
-    return { kind: 'global', name: global[1]! };
-  }
-  return undefined;
+  return GLOBAL.test(text) ? { kind: 'global', name: text } : undefined;
 }
 
 interface CommentPath {
@@ -87,42 +83,30 @@ export function checkComments(
   modules: ReadonlyMap<string, ModuleInfo>,
   exceptions: typeof COMMENT_EXCEPTIONS = COMMENT_EXCEPTIONS,
 ): string[] {
-  const problems: string[] = [];
+  const problems = Object.keys(exceptions)
+    .filter(name => !modules.has(name))
+    .map(name => `stale comment exception for ${name}: the module is not a module of data.json`);
   const modulesDir = path.join(coreJs.root, 'modules') + path.sep;
-
-  for (const name of Object.keys(exceptions)) {
-    if (!modules.has(name)) {
-      problems.push(`stale comment exception for ${name}: the module is not a module of data.json`);
-    }
-  }
-
   for (const [name, info] of modules) {
-    const known = new Set([...info.triples, ...info.excluded].map(tripleKey));
     const skipped = new Set((Object.hasOwn(exceptions, name) ? exceptions[name]! : []).map(entry => entry.path));
-    const seen = new Set<string>();
-    const reported = new Set<string>();
-
-    for (const file of info.files) {
-      if (!file.startsWith(modulesDir)) {
-        continue;
-      }
-      for (const entry of commentEntries(readFileSync(file, 'utf8'))) {
-        seen.add(entry.path);
-        if (skipped.has(entry.path) || reported.has(entry.path)) {
-          continue;
-        }
-        if (!known.has(tripleKey(entry.triple))) {
-          reported.add(entry.path);
-          problems.push(`comment without definition in ${name}: ${entry.path}`);
-        }
-      }
-    }
-
-    for (const skippedPath of skipped) {
-      if (!seen.has(skippedPath)) {
-        problems.push(`stale comment exception for ${name}: ${skippedPath} is not in a comment of the module`);
-      }
-    }
+    problems.push(...moduleProblems(name, info, modulesDir, skipped));
   }
   return problems;
+}
+
+function moduleProblems(name: string, info: ModuleInfo, modulesDir: string, skipped: ReadonlySet<string>): string[] {
+  const known = new Set([...info.triples, ...info.excluded].map(tripleKey));
+  const entries = info.files
+    .filter(file => file.startsWith(modulesDir))
+    .flatMap(file => commentEntries(readFileSync(file, 'utf8')));
+  const seen = new Set(entries.map(entry => entry.path));
+  const missing = new Set(
+    entries.filter(entry => !skipped.has(entry.path) && !known.has(tripleKey(entry.triple))).map(entry => entry.path),
+  );
+  return [
+    ...[...missing].map(missingPath => `comment without definition in ${name}: ${missingPath}`),
+    ...[...skipped]
+      .filter(skippedPath => !seen.has(skippedPath))
+      .map(skippedPath => `stale comment exception for ${name}: ${skippedPath} is not in a comment of the module`),
+  ];
 }

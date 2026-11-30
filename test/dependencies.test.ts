@@ -87,6 +87,10 @@ const READ_CASES = {
   'other helper': `var isCallable = require('../internals/is-callable'); isCallable('Iterator');`,
   'member of another global': `self.Iterator;`,
   'member of another internal': `var store = require('../internals/shared-store'); store.Iterator;`,
+  'global write': `var globalThis = require('../internals/global-this'); globalThis.Iterator = 1; Iterator = 2;`,
+  'global delete': `var globalThis = require('../internals/global-this'); delete globalThis.Iterator;`,
+  'compound write': `var globalThis = require('../internals/global-this'); globalThis.Iterator += 1; Iterator += 1;`,
+  'typeof read': `var globalThis = require('../internals/global-this'); typeof globalThis.Iterator; typeof Iterator;`,
 };
 
 const reads = coreJsFixture(
@@ -137,6 +141,20 @@ test('a property key or a member after a dot is not a free read', () => {
 test('a label, a class member or a meta property is not a free read', () => {
   assert.deepEqual(freeReads([fileOf('label and meta property')]), new Set(['ok']));
   assert.deepEqual(freeReads([fileOf('class member')]), new Set());
+});
+
+test('a plain assignment or a delete is not a read', () => {
+  for (const form of ['global write', 'global delete'] as const) {
+    assert.ok(!readsOf(form).has('Iterator'), form);
+    assert.ok(!freeReads([fileOf(form)]).has('Iterator'), form);
+  }
+});
+
+test('a compound assignment or another unary operator reads the value', () => {
+  for (const form of ['compound write', 'typeof read'] as const) {
+    assert.ok(readsOf(form).has('Iterator'), form);
+    assert.ok(freeReads([fileOf(form)]).has('Iterator'), form);
+  }
 });
 
 test('a computed key is a free read', () => {
@@ -327,7 +345,9 @@ test('analyzeDependencies lists read sites with a name that is not a constant, o
         var globalThis = require('../internals/global-this');
         getBuiltIn(name);
         globalThis[key]; globalThis[key];
-        getBuiltIn('Known');`,
+        getBuiltIn('Known');
+        globalThis[key] = 1;
+        delete globalThis[key];`,
       'internals/export.js': ``,
       // The helper reads the global of its argument; the call sites report the names.
       'internals/get-built-in.js': `var globalThis = require('../internals/global-this'); globalThis[namespace];`,

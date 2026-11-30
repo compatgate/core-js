@@ -86,10 +86,11 @@ function collectReads(files: readonly string[], cache: Map<string, FileReads>, k
 function fileReads(source: string): FileReads {
   const nodes = collectNodes(parse(source, { ecmaVersion: 'latest', sourceType: 'script' }));
   const scope = new Scope(nodes);
+  const writes = new Set(nodes.flatMap(writeTargets));
   const helper = new Set<string>();
   const unresolved: Array<{ start: number; detail: string }> = [];
   for (const node of nodes) {
-    const site = readSite(node, scope);
+    const site = writes.has(node) ? undefined : readSite(node, scope);
     if (site === undefined) {
       continue;
     }
@@ -102,12 +103,30 @@ function fileReads(source: string): FileReads {
   }
   // The node list comes from a stack walk; the warnings keep the order of the file.
   unresolved.sort((a, b) => a.start - b.start);
-  return { helper, free: freeNames(nodes, scope), unresolved: [...new Set(unresolved.map(item => item.detail))] };
+  return {
+    helper,
+    free: freeNames(nodes, scope, writes),
+    unresolved: [...new Set(unresolved.map(item => item.detail))],
+  };
 }
 
-/** Identifiers that no file declares, outside property keys, members and labels. */
-function freeNames(nodes: readonly AnyNode[], scope: Scope): Set<string> {
-  const notReferences = new Set(nodes.flatMap(nonReferences));
+/**
+ * The target of a plain assignment and the operand of `delete`: the code writes or removes the global there and does
+ * not need its value. A compound assignment such as `+=` reads the old value, so it stays a read.
+ */
+function writeTargets(node: AnyNode): Node[] {
+  if (node.type === 'AssignmentExpression' && node.operator === '=') {
+    return [node.left];
+  }
+  if (node.type === 'UnaryExpression' && node.operator === 'delete') {
+    return [node.argument];
+  }
+  return [];
+}
+
+/** Identifiers that no file declares, outside property keys, members, labels and write targets. */
+function freeNames(nodes: readonly AnyNode[], scope: Scope, writes: ReadonlySet<Node>): Set<string> {
+  const notReferences = new Set([...nodes.flatMap(nonReferences), ...writes]);
   const free = new Set<string>();
   for (const node of nodes) {
     if (node.type === 'Identifier' && !notReferences.has(node) && !scope.declares(node.name)) {

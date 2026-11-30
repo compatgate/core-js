@@ -121,7 +121,7 @@ jobs:
       # A change that reaches a project needs a change intent, `none` included: a release is never forgotten, and
       # skipping one is a recorded decision.
       # The action lives in the compatgate monorepo, which runs the same check.
-      - uses: compatgate/compatgate/.github/actions/change-intents@1f857361c29d3e786f7101478babedd1e7e384ac # intent-check
+      - uses: compatgate/compatgate/.github/actions/change-intents@949e289ec91805852734e5092b8713e29fcfe187 # main
         with:
           base: origin/${{ github.base_ref }}
           # The files that stay in the repository; the generator reaches the package only through table.json, which

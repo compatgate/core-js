@@ -121,8 +121,9 @@ jobs:
           node-version-file: .nvmrc
       # A change that reaches a project needs a change intent, `none` included: a release is never forgotten, and
       # skipping one is a recorded decision.
-      # The action lives in the compatgate monorepo, which runs the same check.
-      - uses: compatgate/compatgate/.github/actions/change-intents@949e289ec91805852734e5092b8713e29fcfe187 # main
+      # The action lives in the compatgate monorepo, which runs the same check. The pin names a commit of its main,
+      # which has no tag of its own: a comment `# main` stops matching once main moves, and zizmor fails on it.
+      - uses: compatgate/compatgate/.github/actions/change-intents@949e289ec91805852734e5092b8713e29fcfe187
         with:
           base: origin/${{ github.base_ref }}
           # The files that stay in the repository; the generator reaches the package only through table.json, which

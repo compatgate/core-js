@@ -120,9 +120,28 @@ jobs:
           node-version-file: .nvmrc
       # A change that reaches a project needs a change intent, `none` included: a release is never forgotten, and
       # skipping one is a recorded decision.
-      - run: node scripts/check-intents.ts "origin/$BASE"
-        env:
-          BASE: ${{ github.base_ref }}
+      # The action lives in the compatgate monorepo, which runs the same check.
+      - uses: compatgate/compatgate/.github/actions/change-intents@1f857361c29d3e786f7101478babedd1e7e384ac # intent-check
+        with:
+          base: origin/${{ github.base_ref }}
+          # The files that stay in the repository; the generator reaches the package only through table.json, which
+          # counts. The manifest counts by its fields.
+          ignore: |
+            .*
+            .*/**
+            test/**
+            scripts/**
+            generator/**
+            report.json
+            CHANGELOG.md
+            CONTRIBUTING.md
+            SECURITY.md
+            AGENTS.md
+            CLAUDE.md
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            tsconfig.test.json
+            package.json
 
   zizmor:
     name: Workflows (zizmor)

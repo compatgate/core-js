@@ -123,7 +123,7 @@ jobs:
       # skipping one is a recorded decision.
       # The action lives in the compatgate monorepo, which runs the same check. The pin names a commit of its main,
       # which has no tag of its own: a comment `# main` stops matching once main moves, and zizmor fails on it.
-      - uses: compatgate/compatgate/.github/actions/change-intents@949e289ec91805852734e5092b8713e29fcfe187
+      - uses: compatgate/compatgate/.github/actions/change-intents@a4069a65ec6fefe95f4332b70df6739c441d32e4
         with:
           base: origin/${{ github.base_ref }}
           # The files that stay in the repository; the generator reaches the package only through table.json, which

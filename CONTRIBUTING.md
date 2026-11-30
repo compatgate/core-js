@@ -26,7 +26,13 @@ When the generation fails, it lists every problem at once. Each one names its fi
 
 ## Changes
 
+- A change that reaches the package records a change intent: run `pnpm change`, pick the bump, and commit the file
+  in `.changeset/` with the change. The daily update records its own.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
 - `main` takes changes through pull requests only: the check CI result must pass, and commits must be signed.
-- A release publishes the version of `package.json` in `main` through the workflow Release, after the owner approves
-  the environment `npm`.
+
+## Releases
+
+The workflow Release turns the pending intents into the PR "chore: version package": the new version in
+`package.json` and its section in `CHANGELOG.md`. Merging that PR publishes the version to npm, after the owner
+approves the environment `npm`, and creates the GitHub Release from the section of the changelog.

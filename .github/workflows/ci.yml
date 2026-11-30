@@ -30,6 +30,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The change intents and the version keep the rules of `versioning` in pnpm-workspace.yaml.
+      - run: pnpm change check
       # The dependencies that the package brings to a project: a known flaw there fails CI. The dev tools are not in it.
       - run: pnpm audit --prod
       - run: pnpm run check

@@ -4,3 +4,12 @@ allowBuilds:
 # Minutes that a release must age before pnpm installs it (the default of pnpm 12, set here so that it is visible).
 # scripts/update.ts reads this value to pick versions that pnpm accepts.
 minimumReleaseAge: 1440
+
+# `pnpm change` records change intents in `.changeset/`; the workflow Release turns them into the version and
+# `CHANGELOG.md`.
+versioning:
+  # A major change waits in a branch of its own: an intent `major` in `main` fails `pnpm change check`.
+  maxBump: minor
+  # The changelog lives in the repository: the GitHub Release takes its text from it.
+  changelog:
+    storage: repository

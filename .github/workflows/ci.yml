@@ -103,6 +103,27 @@ jobs:
           allow-licenses: MIT, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Unlicense, CC0-1.0
           allow-dependencies-licenses: pkg:npm/caniuse-lite
 
+  intents:
+    name: Change intents
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The history back to the point where the PR branched off its target.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # A change that reaches a project needs a change intent, `none` included: a release is never forgotten, and
+      # skipping one is a recorded decision.
+      - run: node scripts/check-intents.ts "origin/$BASE"
+        env:
+          BASE: ${{ github.base_ref }}
+
   zizmor:
     name: Workflows (zizmor)
     runs-on: ubuntu-latest
@@ -121,10 +142,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   # The one required check of the ruleset of `main`: a new or renamed job needs no change of the ruleset, and a job
-  # skipped by mistake cannot pass as a required check. Only dependency-review skips on purpose: it runs on PRs.
+  # skipped by mistake cannot pass as a required check. Only dependency-review and intents skip on purpose: they run
+  # on PRs.
   result:
     name: CI result
-    needs: [check, node, package, zizmor, dependency-review]
+    needs: [check, node, package, intents, zizmor, dependency-review]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -134,5 +156,6 @@ jobs:
         run: |
           echo "$NEEDS" | jq -e '
             to_entries
-            | map(select(.value.result != "success" and (.key != "dependency-review" or .value.result != "skipped")))
+            | map(select(.value.result != "success"
+                and (.value.result != "skipped" or ([.key] | inside(["dependency-review", "intents"]) | not))))
             | if length == 0 then true else (map("\(.key): \(.value.result)") | join("\n") | halt_error) end'

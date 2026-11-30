@@ -27,7 +27,9 @@ When the generation fails, it lists every problem at once. Each one names its fi
 ## Changes
 
 - A change that reaches the package records a change intent: run `pnpm change`, pick the bump, and commit the file
-  in `.changeset/` with the change. The daily update records its own.
+  in `.changeset/` with the change. For a change of the package that needs no release, record the bump `none`. The
+  check Change intents of CI fails a PR that changes the package without one; tests, CI, scripts, the generator and
+  `devDependencies` do not count. The daily update records its own intent.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
 - `main` takes changes through pull requests only: the check CI result must pass, and commits must be signed.
 

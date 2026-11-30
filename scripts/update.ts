@@ -358,7 +358,7 @@ export function bodyPath(env: NodeJS.ProcessEnv): string {
 }
 
 export async function fetchRegistry(name: string): Promise<Registry> {
-  const response = await fetch(`${REGISTRY}/${name.replace('/', '%2F')}`);
+  const response = await fetch(`${REGISTRY}/${name.replaceAll('/', '%2F')}`);
   if (!response.ok) {
     throw new Error(`The registry answered ${response.status} for ${name}`);
   }

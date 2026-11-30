@@ -8,7 +8,7 @@ const REGISTRY = 'https://registry.npmjs.org';
  */
 export async function isPublished(name: string, version: string): Promise<boolean> {
   // The registry wants the slash of a scoped name encoded.
-  const response = await fetch(`${REGISTRY}/${name.replace('/', '%2F')}/${version}`);
+  const response = await fetch(`${REGISTRY}/${name.replaceAll('/', '%2F')}/${version}`);
   if (response.status === 200) {
     return true;
   }

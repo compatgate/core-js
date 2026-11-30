@@ -44,22 +44,15 @@ export function pickEntry(module: string, entries: CoreJs['entries']): Entry | u
 }
 
 /**
- * The global names that the code of the files reads through `getBuiltIn`, `globalThis` or the target of `$`.
- * core-js reaches a global that a polyfill may define in these forms. A bare name means the code relies on the native
- * object: patch-only code reads `URLSearchParams` so, and a polyfill of it is not needed.
+ * The global names that the code of the files reads: by bare name, through `getBuiltIn`, `globalThis` or the target
+ * of `$`. A bare name counts too: the code throws at load when neither the native object nor a polyfill defines it.
  */
 export function globalReads(files: readonly string[]): Set<string> {
-  return collectReads(files, new Map(), 'helper');
-}
-
-/** The free identifiers of the files: names that no file declares, outside property keys and members. */
-export function freeReads(files: readonly string[]): Set<string> {
-  return collectReads(files, new Map(), 'free');
+  return collectReads(files, new Map());
 }
 
 interface FileReads {
-  helper: ReadonlySet<string>;
-  free: ReadonlySet<string>;
+  names: ReadonlySet<string>;
   /** Read sites whose global name the parser cannot compute, as `line 12: getBuiltIn with …`. */
   unresolved: readonly string[];
 }
@@ -73,10 +66,10 @@ function readsOf(file: string, cache: Map<string, FileReads>): FileReads {
   return found;
 }
 
-function collectReads(files: readonly string[], cache: Map<string, FileReads>, kind: 'helper' | 'free'): Set<string> {
+function collectReads(files: readonly string[], cache: Map<string, FileReads>): Set<string> {
   const names = new Set<string>();
   for (const file of files) {
-    for (const name of readsOf(file, cache)[kind]) {
+    for (const name of readsOf(file, cache).names) {
       names.add(name);
     }
   }
@@ -87,7 +80,7 @@ function fileReads(source: string): FileReads {
   const nodes = collectNodes(parse(source, { ecmaVersion: 'latest', sourceType: 'script' }));
   const scope = new Scope(nodes);
   const writes = new Set(nodes.flatMap(writeTargets));
-  const helper = new Set<string>();
+  const names = freeNames(nodes, scope, writes);
   const unresolved: Array<{ start: number; detail: string }> = [];
   for (const node of nodes) {
     const site = writes.has(node) ? undefined : readSite(node, scope);
@@ -98,16 +91,12 @@ function fileReads(source: string): FileReads {
       const { line } = getLineInfo(source, node.start);
       unresolved.push({ start: node.start, detail: `line ${line}: ${site.form} with a name that is not a constant` });
     } else {
-      helper.add(site.name);
+      names.add(site.name);
     }
   }
   // The node list comes from a stack walk; the warnings keep the order of the file.
   unresolved.sort((a, b) => a.start - b.start);
-  return {
-    helper,
-    free: freeNames(nodes, scope, writes),
-    unresolved: [...new Set(unresolved.map(item => item.detail))],
-  };
+  return { names, unresolved: [...new Set(unresolved.map(item => item.detail))] };
 }
 
 /**
@@ -124,12 +113,20 @@ function writeTargets(node: AnyNode): Node[] {
   return [];
 }
 
+/** Names that the CommonJS wrapper of a core-js file binds: they look free, but they are not globals. */
+const MODULE_SCOPE: ReadonlySet<string> = new Set(['require', 'module', 'exports']);
+
 /** Identifiers that no file declares, outside property keys, members, labels and write targets. */
 function freeNames(nodes: readonly AnyNode[], scope: Scope, writes: ReadonlySet<Node>): Set<string> {
   const notReferences = new Set([...nodes.flatMap(nonReferences), ...writes]);
   const free = new Set<string>();
   for (const node of nodes) {
-    if (node.type === 'Identifier' && !notReferences.has(node) && !scope.declares(node.name)) {
+    if (
+      node.type === 'Identifier' &&
+      !notReferences.has(node) &&
+      !scope.declares(node.name) &&
+      !MODULE_SCOPE.has(node.name)
+    ) {
       free.add(node.name);
     }
   }
@@ -239,7 +236,8 @@ export function definers(modules: ReadonlyMap<string, ModuleInfo>): Map<string, 
  * The closed list of dependencies of every module of `coreJs.modules`, in that order, without the module itself.
  * A dependency needs both signals: the code reads a global that it defines, and the entry of the module includes it.
  * Either signal alone gives false dependencies: internals check for globals and have a fallback, and entries pull in
- * neighbour features.
+ * neighbour features. A dependency of a global that the targets have natively costs nothing: `resolvePolyfills` keeps
+ * only the modules that `core-js-compat` says the targets need.
  */
 export function dependencies(coreJs: CoreJs, modules: ReadonlyMap<string, ModuleInfo>): Map<string, string[]> {
   return analyzeDependencies(coreJs, modules).dependencies;
@@ -247,11 +245,6 @@ export function dependencies(coreJs: CoreJs, modules: ReadonlyMap<string, Module
 
 export interface DependencyAnalysis {
   dependencies: Map<string, string[]>;
-  /**
-   * Pairs that a bare name would add to `dependencies`, one line per name and definer. They are not dependencies, but
-   * a new core-js release may start to rely on a polyfill through a bare name, and the warning shows such a change.
-   */
-  freeIdentifiers: string[];
   /**
    * Read sites with a global name that the parser cannot compute, once per file. Such a read may hide a dependency,
    * so the generator shows them instead of dropping them.
@@ -271,37 +264,26 @@ interface Sources {
 export function analyzeDependencies(coreJs: CoreJs, modules: ReadonlyMap<string, ModuleInfo>): DependencyAnalysis {
   const sources: Sources = { coreJs, modules, byGlobal: definers(modules), cache: new Map() };
   const closed = closedDependencies(sources);
-  return {
-    dependencies: closed,
-    freeIdentifiers: freeIdentifierWarnings(sources, closed),
-    unresolvedReads: unresolvedReadWarnings(sources),
-  };
+  return { dependencies: closed, unresolvedReads: unresolvedReadWarnings(sources) };
 }
 
-/** A global that the files of a module read, and another module of the module's entry that defines it. */
-interface EntryDefiner {
-  global: string;
-  definer: string;
-  entry: Entry;
-}
-
-/** The definers in the entry of `name` of the globals that the files of `name` read in the form `kind`. */
-function entryDefiners(sources: Sources, name: string, kind: 'helper' | 'free'): EntryDefiner[] {
+/** The modules of the entry of `name` that define a global which the files of `name` read. */
+function entryDefiners(sources: Sources, name: string): string[] {
   const info = sources.modules.get(name);
   const entry = pickEntry(name, sources.coreJs.entries);
   if (info === undefined || entry === undefined) {
     return [];
   }
   const inEntry = new Set(entry.modules);
-  const found: EntryDefiner[] = [];
-  for (const global of collectReads(info.files, sources.cache, kind)) {
+  const found = new Set<string>();
+  for (const global of collectReads(info.files, sources.cache)) {
     for (const definer of sources.byGlobal.get(global) ?? []) {
       if (definer !== name && inEntry.has(definer)) {
-        found.push({ global, definer, entry });
+        found.add(definer);
       }
     }
   }
-  return found;
+  return [...found];
 }
 
 function closedDependencies(sources: Sources): Map<string, string[]> {
@@ -309,7 +291,7 @@ function closedDependencies(sources: Sources): Map<string, string[]> {
   const directOf = (name: string): string[] => {
     let found = direct.get(name);
     if (found === undefined) {
-      found = [...new Set(entryDefiners(sources, name, 'helper').map(pair => pair.definer))];
+      found = entryDefiners(sources, name);
       direct.set(name, found);
     }
     return found;
@@ -338,19 +320,6 @@ function closure(name: string, directOf: (name: string) => readonly string[]): S
   }
   visited.delete(name);
   return visited;
-}
-
-function freeIdentifierWarnings(sources: Sources, closed: ReadonlyMap<string, readonly string[]>): string[] {
-  const warnings: string[] = [];
-  for (const name of sources.coreJs.modules) {
-    const known = new Set(closed.get(name));
-    for (const { global, definer, entry } of entryDefiners(sources, name, 'free')) {
-      if (!known.has(definer)) {
-        warnings.push(`${name}: reads ${global} by name; ${definer} defines it and is in ${entry.path}`);
-      }
-    }
-  }
-  return warnings;
 }
 
 function unresolvedReadWarnings({ coreJs, modules, cache }: Sources): string[] {

@@ -115,16 +115,11 @@ test('the version report takes the first statement without flags, prefix or alte
 
 test('the report keeps the dependency warnings, sorted by code unit', () => {
   const [table, coreJs, bcd] = setup({}, {});
-  const report = buildReport(
-    { table, freeIdentifiers: ['es.b: reads B', 'es.a: reads A'], unresolvedReads: ['modules/es.x.js line 2', 'Z'] },
-    coreJs,
-    bcd,
-  );
+  const report = buildReport({ table, unresolvedReads: ['modules/es.x.js line 2', 'Z'] }, coreJs, bcd);
   assert.deepEqual(report, {
     coreJs: '0.0.0',
     bcd: '1.0.0',
     discrepancies: [],
-    freeIdentifiers: ['es.a: reads A', 'es.b: reads B'],
     unresolvedReads: ['Z', 'modules/es.x.js line 2'],
   });
 });
@@ -133,9 +128,8 @@ test('the report sorts warnings whatever the input order', () => {
   const [table, coreJs, bcd] = setup({}, {});
   const list = ['c', 'a', 'b', 'e', 'd', 'a2'];
   const sorted = ['a', 'a2', 'b', 'c', 'd', 'e'];
-  const forward = buildReport({ table, freeIdentifiers: list, unresolvedReads: [...list].reverse() }, coreJs, bcd);
-  assert.deepEqual(forward.freeIdentifiers, sorted);
-  assert.deepEqual(forward.unresolvedReads, sorted);
+  assert.deepEqual(buildReport({ table, unresolvedReads: list }, coreJs, bcd).unresolvedReads, sorted);
+  assert.deepEqual(buildReport({ table, unresolvedReads: [...list].reverse() }, coreJs, bcd).unresolvedReads, sorted);
 });
 
 test('the version report skips features that BCD does not describe with support data', () => {

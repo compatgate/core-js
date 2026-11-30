@@ -913,12 +913,6 @@
       "bcd": "4.4"
     }
   ],
-  "freeIdentifiers": [
-    "web.structured-clone: reads Map by name; es.map defines it and is in core-js/stable/structured-clone",
-    "web.url-search-params.delete: reads URLSearchParams by name; web.url-search-params defines it and is in core-js/stable/url-search-params",
-    "web.url-search-params.has: reads URLSearchParams by name; web.url-search-params defines it and is in core-js/stable/url-search-params",
-    "web.url-search-params.size: reads URLSearchParams by name; web.url-search-params defines it and is in core-js/stable/url-search-params"
-  ],
   "unresolvedReads": [
     "internals/array-buffer-view-core.js line 112: globalThis[…] with a name that is not a constant",
     "internals/array-buffer-view-core.js line 125: globalThis[…] with a name that is not a constant",

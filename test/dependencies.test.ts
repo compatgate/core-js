@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
-import {
-  analyzeDependencies,
-  definers,
-  dependencies,
-  freeReads,
-  globalReads,
-  pickEntry,
-} from '../generator/dependencies.ts';
+import { analyzeDependencies, definers, dependencies, globalReads, pickEntry } from '../generator/dependencies.ts';
 import { collectModules, type ModuleInfo } from '../generator/modules.ts';
 import { coreJsFixture } from './fixture.ts';
 
@@ -119,46 +112,44 @@ for (const form of [
   });
 }
 
-// core-js reads a global by bare name when it relies on the native object, as patch-only code does. A polyfill that
-// may define the global is reached through getBuiltIn, globalThis or the target of $.
-test('a free identifier is not a global read', () => {
-  assert.ok(!readsOf('free identifier').has('Iterator'));
-  assert.ok(freeReads([fileOf('free identifier')]).has('Iterator'));
+// A bare name throws at load when neither the native object nor a polyfill defines it, so it is a read like the others.
+test('a bare name is a global read', () => {
+  assert.ok(readsOf('free identifier').has('Iterator'));
 });
 
 test('a declared local name is not a free read', () => {
   for (const form of ['local', 'parameter', 'catch', 'function expression'] as const) {
-    assert.ok(!freeReads([fileOf(form)]).has('Iterator'), form);
+    assert.ok(!readsOf(form).has('Iterator'), form);
   }
 });
 
 test('a property key or a member after a dot is not a free read', () => {
-  const found = freeReads([fileOf('property')]);
+  const found = readsOf('property');
   assert.ok(!found.has('Iterator'));
   assert.ok(!found.has('o'));
 });
 
 test('a label, a class member or a meta property is not a free read', () => {
-  assert.deepEqual(freeReads([fileOf('label and meta property')]), new Set(['ok']));
-  assert.deepEqual(freeReads([fileOf('class member')]), new Set());
+  assert.deepEqual(readsOf('label and meta property'), new Set(['ok']));
+  assert.deepEqual(readsOf('class member'), new Set());
 });
 
 test('a plain assignment or a delete is not a read', () => {
   for (const form of ['global write', 'global delete'] as const) {
     assert.ok(!readsOf(form).has('Iterator'), form);
-    assert.ok(!freeReads([fileOf(form)]).has('Iterator'), form);
+    assert.ok(!readsOf(form).has('Iterator'), form);
   }
 });
 
 test('a compound assignment or another unary operator reads the value', () => {
   for (const form of ['compound write', 'typeof read'] as const) {
     assert.ok(readsOf(form).has('Iterator'), form);
-    assert.ok(freeReads([fileOf(form)]).has('Iterator'), form);
+    assert.ok(readsOf(form).has('Iterator'), form);
   }
 });
 
 test('a computed key is a free read', () => {
-  assert.deepEqual(freeReads([fileOf('computed key')]), new Set(['Iterator']));
+  assert.deepEqual(readsOf('computed key'), new Set(['Iterator']));
 });
 
 test('a member of a member of globalThis is not a read', () => {
@@ -309,7 +300,7 @@ test('mutual dependencies terminate and exclude the module itself', () => {
   assert.deepEqual(result.get('es.b'), ['es.a']);
 });
 
-test('analyzeDependencies lists bare reads of a definer in the entry that are not dependencies', () => {
+test('a bare read of a definer in the entry is a dependency', () => {
   const coreJs = coreJsFixture(
     {
       'modules/es.url.js': defines('URL'),
@@ -328,10 +319,9 @@ test('analyzeDependencies lists bare reads of a definer in the entry that are no
   );
   const modules = collectModules(coreJs, {});
   const analysis = analyzeDependencies(coreJs, modules);
+  // es.params is not in the entry of es.url.parse, so its bare read of URLSearchParams adds nothing there.
   assert.deepEqual(analysis.dependencies.get('es.url.parse'), ['es.url']);
-  assert.deepEqual(analysis.freeIdentifiers, [
-    'es.params.size: reads URLSearchParams by name; es.params defines it and is in core-js/stable/url',
-  ]);
+  assert.deepEqual(analysis.dependencies.get('es.params.size'), ['es.params']);
 });
 
 test('analyzeDependencies lists read sites with a name that is not a constant, once per file and line', () => {

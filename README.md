@@ -49,9 +49,9 @@ A feature that every target supports is `native` whatever your core-js version i
 with `requires`, raise the core-js version of your project to that version.
 
 The version check covers the modules that the targets need: the own modules of the feature and their dependencies. A
-dependency is a module that defines a global which the code of the feature reads through `getBuiltIn`, `globalThis` or
-the `target` of `$`, and which the core-js entry point of the feature includes. A read of a global by its bare name is
-not a dependency: the generator reports such reads as warnings, and the table can miss a dependency of this kind.
+dependency is a module that defines a global which the code of the feature reads (by its bare name, through
+`getBuiltIn`, `globalThis` or the `target` of `$`), and which the core-js entry point of the feature includes. A
+dependency is in `modules` only when the targets need it: for targets with the native global it adds nothing.
 
 Each result orders its own modules. A list merged from the results of several features needs the order of core-js
 again, which `core-js-compat/modules.json` gives:

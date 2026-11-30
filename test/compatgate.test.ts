@@ -293,7 +293,7 @@ const EXCEPTION_GROUPS: ReadonlyArray<{ reason: string; ids: readonly string[] }
 const EXCEPTIONS = new Map(EXCEPTION_GROUPS.flatMap(({ reason, ids: list }) => list.map(id => [id, reason])));
 
 /**
- * Code written by hand. A row from a manual `ids` pair has no built-in to build code from. A built-in whose form the
+ * Code written by hand. A row from the `ids` of a module fix has no built-in to build code from. A built-in whose form the
  * detector reads differently gets a form that reaches the same id.
  */
 const HAND_FORMS: Readonly<Record<string, Form>> = {

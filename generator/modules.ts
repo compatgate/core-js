@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findDefinitions, type Definitions } from './definitions.ts';
 import { own } from './guards.ts';
-import { MANUAL_PAIRS, SHARED_SUBMODULES, type ManualPair } from './lists.ts';
+import { MODULE_FIXES, SHARED_SUBMODULES, type ModuleFix } from './lists.ts';
 import { GenerationError } from './errors.ts';
 import { formatBuiltIn, builtInKey, type BuiltIn } from './built-in.ts';
 import type { CoreJs } from './types.ts';
@@ -10,7 +10,7 @@ import type { CoreJs } from './types.ts';
 export interface ModuleInfo {
   builtIns: BuiltIn[];
   /**
-   * Parsed built-ins that a manual pair excludes. They are not features of the module, but the parser saw them, so a
+   * Parsed built-ins that a module fix excludes. They are not features of the module, but the parser saw them, so a
    * comment that names one is not a missed definition.
    */
   excluded: BuiltIn[];
@@ -24,10 +24,10 @@ export interface ModuleInfo {
  */
 export function collectModules(
   coreJs: CoreJs,
-  manual: typeof MANUAL_PAIRS = MANUAL_PAIRS,
+  fixes: typeof MODULE_FIXES = MODULE_FIXES,
   shared: typeof SHARED_SUBMODULES = SHARED_SUBMODULES,
 ): Map<string, ModuleInfo> {
-  const { modules, problems } = readModules(coreJs, manual, shared);
+  const { modules, problems } = readModules(coreJs, fixes, shared);
   if (problems.length > 0) {
     throw new GenerationError(problems);
   }
@@ -50,15 +50,11 @@ interface Site {
 }
 
 /** `collectModules` without the throw: the table build adds the problems of the later steps to these. */
-export function readModules(
-  coreJs: CoreJs,
-  manual: typeof MANUAL_PAIRS,
-  shared: typeof SHARED_SUBMODULES,
-): ReadModules {
+export function readModules(coreJs: CoreJs, fixes: typeof MODULE_FIXES, shared: typeof SHARED_SUBMODULES): ReadModules {
   const known = new Set(coreJs.modules);
-  const problems = Object.keys(manual)
+  const problems = Object.keys(fixes)
     .filter(name => !known.has(name))
-    .map(name => `manual pair for ${name}, which is not a module of data.json: remove it from MANUAL_PAIRS`);
+    .map(name => `module fix for ${name}, which is not a module of data.json: remove it from MODULE_FIXES`);
   const reachedBy = new Map<string, string[]>();
   const result = new Map<string, ModuleInfo>();
   const internalObjects = new Set<string>();
@@ -78,11 +74,11 @@ export function readModules(
       }
     }
     const excluded = excludeShared(name, walk, shared);
-    const pair = own(manual, name);
+    const fix = own(fixes, name);
     const left =
-      pair === undefined ? walk.unresolved : applyPair(name, pair, walk.builtIns, excluded, walk.unresolved, problems);
+      fix === undefined ? walk.unresolved : applyFix(name, fix, walk.builtIns, excluded, walk.unresolved, problems);
     // A module without a feature gets no row, so its unresolved definitions cannot hide a feature.
-    if (pair?.notFeature !== true) {
+    if (fix?.notFeature !== true) {
       problems.push(
         ...left.map(site => `unresolved definition in ${name}: ${site.file} ${site.message}: \`${site.text}\``),
       );
@@ -214,21 +210,21 @@ function ownerlessSubmodules(
 }
 
 /**
- * Applies the exclusions and the extra built-ins of a manual pair to `builtIns` in place, moves the excluded built-ins to
- * `excluded`, and returns the unresolved sites that the pair does not accept. Every part of the pair that no longer
+ * Applies the exclusions and the extra built-ins of a module fix to `builtIns` in place, moves the excluded built-ins to
+ * `excluded`, and returns the unresolved sites that the fix does not accept. Every part of the fix that no longer
  * matches the parse is a stale-entry problem.
  */
-function applyPair(
+function applyFix(
   name: string,
-  pair: ManualPair,
+  fix: ModuleFix,
   builtIns: Map<string, BuiltIn>,
   excluded: BuiltIn[],
   unresolved: readonly Site[],
   problems: string[],
 ): Site[] {
-  const { exclude = [], builtIns: extra = [], accept = [] } = pair;
+  const { exclude = [], builtIns: extra = [], accept = [] } = fix;
   const stale = (what: string): void => {
-    problems.push(`stale manual pair for ${name}: ${what}`);
+    problems.push(`stale module fix for ${name}: ${what}`);
   };
   for (const builtIn of exclude) {
     if (builtIns.delete(builtInKey(builtIn))) {

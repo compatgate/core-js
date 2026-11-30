@@ -25,7 +25,7 @@ import { builtInKey, type BuiltIn } from './built-in.ts';
 export interface Unresolved {
   /** `line 12: $ with …`, for messages. */
   message: string;
-  /** The trimmed source line where the call starts: a manual pair names an accepted site by it, not by the number. */
+  /** The trimmed source line where the call starts: a module fix names an accepted site by it, not by the number. */
   text: string;
 }
 

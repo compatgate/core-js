@@ -24,9 +24,9 @@ export const COMMENT_EXCEPTIONS: Readonly<Record<string, { path: string; reason:
 
 /**
  * Corrections to the parse of one module. Each field keeps the parse and changes one thing, so that a new core-js
- * release that changes the module shows up as a stale entry instead of a silent copy. Every pair needs a reason.
+ * release that changes the module shows up as a stale entry instead of a silent copy. Every fix needs a reason.
  */
-export interface ManualPair {
+export interface ModuleFix {
   reason: string;
   /**
    * Parsed built-ins that do not polyfill a feature, such as a wrapper that core-js exports over a native global. They
@@ -52,8 +52,8 @@ export interface ManualPair {
   notFeature?: true;
 }
 
-/** A module that a manual pair names must be a module of `data.json`; otherwise the entry is stale. */
-export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
+/** The key of a module fix must be a module of `data.json`; otherwise the entry is stale. */
+export const MODULE_FIXES: Readonly<Record<string, ModuleFix>> = {
   'es.aggregate-error.cause': {
     exclude: [{ kind: 'global', name: 'AggregateError' }],
     notFeature: true,
@@ -216,7 +216,7 @@ function members(kind: 'static' | 'proto', object: string, names: readonly strin
 }
 
 /** BCD drops the underscores of the legacy `Object.prototype.__x__` members in its ids. */
-function underscored(member: string): ManualPair {
+function underscored(member: string): ModuleFix {
   return {
     ids: [`javascript.builtins.Object.${member}`],
     reason: `BCD names the id of \`Object.prototype.__${member}__\` without the underscores.`,
@@ -224,7 +224,7 @@ function underscored(member: string): ManualPair {
 }
 
 /** The module patches an existing method so that it takes the `value` argument; BCD has a sub-feature for that. */
-function valueParameter(method: string): ManualPair {
+function valueParameter(method: string): ModuleFix {
   const patched = `URLSearchParams.prototype.${method}`;
   return {
     ids: [`api.URLSearchParams.${method}.value_parameter`],

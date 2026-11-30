@@ -1,7 +1,7 @@
 import { checkComments } from './comments.ts';
 import { analyzeDependencies, pickEntry } from './dependencies.ts';
 import { findIds } from './ids.ts';
-import { COMMENT_EXCEPTIONS, INTERNAL_OBJECTS, MANUAL_PAIRS, SHARED_SUBMODULES, type ManualPair } from './lists.ts';
+import { COMMENT_EXCEPTIONS, INTERNAL_OBJECTS, MODULE_FIXES, SHARED_SUBMODULES, type ModuleFix } from './lists.ts';
 import { readModules, type ModuleInfo } from './modules.ts';
 import { GenerationError } from './errors.ts';
 import { own } from './guards.ts';
@@ -9,7 +9,7 @@ import type { Table } from '../src/table.ts';
 import type { CoreJs } from './types.ts';
 
 export interface Lists {
-  manual?: typeof MANUAL_PAIRS;
+  fixes?: typeof MODULE_FIXES;
   comments?: typeof COMMENT_EXCEPTIONS;
   /** Only its keys: the parser always resolves through `INTERNAL_OBJECTS` itself. */
   internalObjects?: typeof INTERNAL_OBJECTS;
@@ -38,13 +38,13 @@ export function buildTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Table {
  */
 export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Generation {
   const {
-    manual = MANUAL_PAIRS,
+    fixes = MODULE_FIXES,
     comments = COMMENT_EXCEPTIONS,
     internalObjects = INTERNAL_OBJECTS,
     sharedSubmodules = SHARED_SUBMODULES,
   } = lists;
-  const read = readModules(coreJs, manual, sharedSubmodules);
-  const owned = featureModules(coreJs, read.modules, manual, bcd.ids);
+  const read = readModules(coreJs, fixes, sharedSubmodules);
+  const owned = featureModules(coreJs, read.modules, fixes, bcd.ids);
   const problems = [
     ...read.problems,
     ...staleKeys(
@@ -89,26 +89,26 @@ function staleKeys(list: object, used: { has(key: string): boolean }, problem: (
 function featureModules(
   coreJs: CoreJs,
   modules: ReadonlyMap<string, ModuleInfo>,
-  manual: typeof MANUAL_PAIRS,
+  fixes: typeof MODULE_FIXES,
   bcdIds: ReadonlySet<string>,
 ): { modules: FeatureModule[]; problems: string[] } {
   const result: FeatureModule[] = [];
   const problems: string[] = [];
   for (const [name, info] of modules) {
-    const pair = own(manual, name);
-    const found = idsOf(name, info, pair, bcdIds);
+    const fix = own(fixes, name);
+    const found = idsOf(name, info, fix, bcdIds);
     problems.push(...found.problems);
-    if (pair?.notFeature === true) {
+    if (fix?.notFeature === true) {
       if (found.ids.size > 0) {
         problems.push(
-          `manual pair for ${name} marks it notFeature, but it defines ${[...found.ids].join(', ')}: remove notFeature`,
+          `module fix for ${name} marks it notFeature, but it defines ${[...found.ids].join(', ')}: remove notFeature`,
         );
       }
       continue;
     }
     if (found.ids.size === 0) {
       problems.push(
-        `module ${name} without a feature: no built-in has a BCD id; add a manual pair with ids or with notFeature`,
+        `module ${name} without a feature: no built-in has a BCD id; add a module fix with ids or with notFeature`,
       );
     }
     // The dependency rule reads the entry point of the module.
@@ -120,21 +120,21 @@ function featureModules(
   return { modules: result, problems };
 }
 
-/** The BCD ids of one module: the ids of its manual pair if it has them, else the ids of its parsed built-ins. */
+/** The BCD ids of one module: the ids of its module fix if it has them, else the ids of its parsed built-ins. */
 function idsOf(
   name: string,
   info: ModuleInfo,
-  pair: ManualPair | undefined,
+  fix: ModuleFix | undefined,
   bcdIds: ReadonlySet<string>,
 ): { ids: Set<string>; problems: string[] } {
-  if (pair?.ids === undefined) {
+  if (fix?.ids === undefined) {
     return { ids: new Set(info.builtIns.flatMap(builtIn => findIds(builtIn, bcdIds))), problems: [] };
   }
   return {
-    ids: new Set(pair.ids.filter(id => bcdIds.has(id))),
-    problems: pair.ids
+    ids: new Set(fix.ids.filter(id => bcdIds.has(id))),
+    problems: fix.ids
       .filter(id => !bcdIds.has(id))
-      .map(id => `manual id ${id} of ${name} is not in BCD: update MANUAL_PAIRS`),
+      .map(id => `id ${id} of the module fix for ${name} is not in BCD: update MODULE_FIXES`),
   };
 }
 

@@ -79,7 +79,7 @@ test('a file of modules/ other than JavaScript is not a submodule', () => {
   assert.equal(collectModules(coreJs, {}).size, 0);
 });
 
-const pairs = coreJsFixture({
+const fixed = coreJsFixture({
   'modules/es.a.js': `var $ = require('../internals/export');
 var defineWellKnownSymbol = require('../internals/well-known-symbol-define');
 $({ global: true }, { parsed: 1, wrapper: 1 });
@@ -92,11 +92,11 @@ names.forEach(function (name) {
 const site = { file: 'modules/es.a.js', text: 'defineWellKnownSymbol(name);', reason: 'test' };
 const wrapper = { kind: 'global', name: 'wrapper' } as const;
 
-test('a manual pair excludes built-ins, adds built-ins and accepts unresolved sites', () => {
-  const manual = {
+test('a module fix excludes built-ins, adds built-ins and accepts unresolved sites', () => {
+  const fixes = {
     'es.a': { exclude: [wrapper], builtIns: [{ kind: 'global', name: 'manual' } as const], accept: [site], reason: '' },
   };
-  const info = collectModules(pairs, manual).get('es.a');
+  const info = collectModules(fixed, fixes).get('es.a');
   assert.deepEqual(info?.builtIns, [
     { kind: 'global', name: 'parsed' },
     { kind: 'global', name: 'manual' },
@@ -106,7 +106,7 @@ test('a manual pair excludes built-ins, adds built-ins and accepts unresolved si
 
 test('an unresolved definition names its file, line and text', () => {
   assert.deepEqual(
-    problemsOf(() => collectModules(pairs, {})),
+    problemsOf(() => collectModules(fixed, {})),
     [
       'unresolved definition in es.a: modules/es.a.js line 5: defineWellKnownSymbol with a name that is not a constant: ' +
         '`defineWellKnownSymbol(name);`',
@@ -115,41 +115,41 @@ test('an unresolved definition names its file, line and text', () => {
 });
 
 test('a stale exclusion fails', () => {
-  const manual = { 'es.a': { exclude: [{ kind: 'global', name: 'gone' } as const], accept: [site], reason: '' } };
+  const fixes = { 'es.a': { exclude: [{ kind: 'global', name: 'gone' } as const], accept: [site], reason: '' } };
   assert.deepEqual(
-    problemsOf(() => collectModules(pairs, manual)),
-    ['stale manual pair for es.a: the excluded gone is no longer parsed'],
+    problemsOf(() => collectModules(fixed, fixes)),
+    ['stale module fix for es.a: the excluded gone is no longer parsed'],
   );
 });
 
-test('a manual built-in that the parse already gives fails', () => {
-  const manual = { 'es.a': { builtIns: [{ kind: 'global', name: 'parsed' } as const], accept: [site], reason: '' } };
+test('an added built-in that the parse already gives fails', () => {
+  const fixes = { 'es.a': { builtIns: [{ kind: 'global', name: 'parsed' } as const], accept: [site], reason: '' } };
   assert.deepEqual(
-    problemsOf(() => collectModules(pairs, manual)),
-    ['stale manual pair for es.a: the parse already gives parsed'],
+    problemsOf(() => collectModules(fixed, fixes)),
+    ['stale module fix for es.a: the parse already gives parsed'],
   );
 });
 
 test('an accepted site that no longer appears fails', () => {
-  const manual = { 'es.a': { accept: [site, { ...site, text: 'defineWellKnownSymbol(other);' }], reason: '' } };
+  const fixes = { 'es.a': { accept: [site, { ...site, text: 'defineWellKnownSymbol(other);' }], reason: '' } };
   assert.deepEqual(
-    problemsOf(() => collectModules(pairs, manual)),
-    ['stale manual pair for es.a: no unresolved definition at modules/es.a.js: `defineWellKnownSymbol(other);`'],
+    problemsOf(() => collectModules(fixed, fixes)),
+    ['stale module fix for es.a: no unresolved definition at modules/es.a.js: `defineWellKnownSymbol(other);`'],
   );
 });
 
 test('an accepted site of another file does not match', () => {
-  const manual = { 'es.a': { accept: [{ ...site, file: 'modules/es.b.js' }], reason: '' } };
-  assert.equal(problemsOf(() => collectModules(pairs, manual)).length, 2);
+  const fixes = { 'es.a': { accept: [{ ...site, file: 'modules/es.b.js' }], reason: '' } };
+  assert.equal(problemsOf(() => collectModules(fixed, fixes)).length, 2);
 });
 
-test('a manual pair with ids keeps the parsed built-ins', () => {
+test('a module fix with ids keeps the parsed built-ins', () => {
   const coreJs = coreJsFixture({
     'modules/es.a.js': `var $ = require('../internals/export'); $({ global: true }, { parsed: 1 });`,
     'internals/export.js': ``,
   });
-  const manual = { 'es.a': { ids: ['javascript.builtins.Error.cause'], reason: 'test' } };
-  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.builtIns, [{ kind: 'global', name: 'parsed' }]);
+  const fixes = { 'es.a': { ids: ['javascript.builtins.Error.cause'], reason: 'test' } };
+  assert.deepEqual(collectModules(coreJs, fixes).get('es.a')?.builtIns, [{ kind: 'global', name: 'parsed' }]);
 });
 
 test('notFeature silences the unresolved definitions of the module', () => {
@@ -164,7 +164,7 @@ test('notFeature silences the unresolved definitions of the module', () => {
   assert.match(problemsOf(() => collectModules(coreJs, {})).join('\n'), /unresolved definition in es\.a/);
 });
 
-test('an unresolved definition without a manual pair fails', () => {
+test('an unresolved definition without a module fix fails', () => {
   const coreJs = coreJsFixture({
     'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
     'internals/export.js': ``,
@@ -193,10 +193,10 @@ test('an unresolved definition in a submodule names the submodule file', () => {
   );
 });
 
-test('a manual pair for an unknown module fails', () => {
+test('a module fix for an unknown module fails', () => {
   const coreJs = coreJsFixture({ 'modules/es.a.js': `` });
-  const manual = { 'es.gone': { builtIns: [], reason: 'test' } };
-  assert.match(problemsOf(() => collectModules(coreJs, manual)).join('\n'), /es\.gone/);
+  const fixes = { 'es.gone': { builtIns: [], reason: 'test' } };
+  assert.match(problemsOf(() => collectModules(coreJs, fixes)).join('\n'), /es\.gone/);
 });
 
 test('all problems are thrown together', () => {

@@ -96,7 +96,7 @@ test('main prints the problems of a failed generation and writes nothing', t => 
   assert.equal(lines[0], `The generation failed with ${lines.length - 1} problems:`);
   assert.ok(
     lines.includes(
-      '  module es.x without a feature: no built-in has a BCD id; add a manual pair with ids or with notFeature',
+      '  module es.x without a feature: no built-in has a BCD id; add a module fix with ids or with notFeature',
     ),
   );
   assert.deepEqual(readdirSync(dir), []);

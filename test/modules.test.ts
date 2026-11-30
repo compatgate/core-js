@@ -152,13 +152,16 @@ test('a manual pair with ids keeps the parsed built-ins', () => {
   assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.builtIns, [{ kind: 'global', name: 'parsed' }]);
 });
 
-test('a not-feature module silences its unresolved definitions', () => {
+test('notFeature silences the unresolved definitions of the module', () => {
   const coreJs = coreJsFixture({
     'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
     'internals/export.js': ``,
   });
-  assert.equal(collectModules(coreJs, {}, { 'es.a': 'test' }).get('es.a')?.builtIns.length, 0);
-  assert.match(problemsOf(() => collectModules(coreJs, {}, {})).join('\n'), /unresolved definition in es\.a/);
+  assert.equal(
+    collectModules(coreJs, { 'es.a': { notFeature: true, reason: 'test' } }).get('es.a')?.builtIns.length,
+    0,
+  );
+  assert.match(problemsOf(() => collectModules(coreJs, {})).join('\n'), /unresolved definition in es\.a/);
 });
 
 test('an unresolved definition without a manual pair fails', () => {

@@ -12,7 +12,8 @@ const bcd = {
   ids: new Set(['javascript.builtins.Math.x', 'javascript.builtins.B', 'javascript.builtins.B.x', 'api.A']),
   version: '1.0.0',
 };
-const none = { notFeatures: {}, manual: {}, comments: {}, internalObjects: {}, sharedSubmodules: {} };
+const none = { manual: {}, comments: {}, internalObjects: {}, sharedSubmodules: {} };
+const notFeature = { notFeature: true, reason: 'test' } as const;
 
 function problemsOf(action: () => unknown): readonly string[] {
   try {
@@ -38,12 +39,12 @@ const mathX = coreJsFixture(
 test('a module without a pair fails', () => {
   assert.deepEqual(
     problemsOf(() => buildTable(mathX, bcd, none)),
-    ['module es.x without a feature: no built-in has a BCD id; add a manual pair or a NOT_FEATURES entry'],
+    ['module es.x without a feature: no built-in has a BCD id; add a manual pair with ids or with notFeature'],
   );
 });
 
-test('a not-feature entry skips the module', () => {
-  const table = buildTable(mathX, bcd, { ...none, notFeatures: { 'es.x': 'test' } });
+test('notFeature skips the module', () => {
+  const table = buildTable(mathX, bcd, { ...none, manual: { 'es.x': notFeature } });
   assert.deepEqual(table, {
     coreJs: '0.0.0',
     bcd: '1.0.0',
@@ -53,13 +54,12 @@ test('a not-feature entry skips the module', () => {
   });
 });
 
-test('a stale not-feature entry fails', () => {
+test('notFeature on a module that defines a feature fails', () => {
   const problems = problemsOf(() =>
-    buildTable(mathX, bcd, { ...none, notFeatures: { 'es.x': 'test', 'es.math.x': 'test', 'es.gone': 'test' } }),
+    buildTable(mathX, bcd, { ...none, manual: { 'es.x': notFeature, 'es.math.x': notFeature } }),
   );
   assert.deepEqual(problems, [
-    'NOT_FEATURES entry for es.gone, which is not a module of data.json: remove it',
-    'NOT_FEATURES entry for es.math.x, which defines javascript.builtins.Math.x: remove it',
+    'manual pair for es.math.x marks it notFeature, but it defines javascript.builtins.Math.x: remove notFeature',
   ]);
 });
 
@@ -116,8 +116,8 @@ test('a manual pair with ids gives rows, and an id that BCD lacks fails', () => 
 });
 
 test('the ids of a manual pair replace the ids of the parsed built-ins', () => {
-  const manual = { 'es.math.x': { ids: ['javascript.builtins.B'], reason: 'test' } };
-  const table = buildTable(mathX, bcd, { ...none, manual, notFeatures: { 'es.x': 'test' } });
+  const manual = { 'es.math.x': { ids: ['javascript.builtins.B'], reason: 'test' }, 'es.x': notFeature };
+  const table = buildTable(mathX, bcd, { ...none, manual });
   assert.deepEqual(Object.keys(table.features), ['javascript.builtins.B']);
 });
 
@@ -265,7 +265,7 @@ test('a shared submodule entry whose owner does not require the submodule fails'
     problemsOf(() => buildTable(shared, bcd, { ...none, sharedSubmodules })),
     [
       'SHARED_SUBMODULES entry for es.shared names the owner es.c, which does not require it: fix the owner',
-      'module es.b without a feature: no built-in has a BCD id; add a manual pair or a NOT_FEATURES entry',
+      'module es.b without a feature: no built-in has a BCD id; add a manual pair with ids or with notFeature',
     ],
   );
 });
@@ -275,7 +275,7 @@ test('a shared submodule entry that one module or none requires is stale', () =>
     problemsOf(() =>
       buildTable(mathX, bcd, {
         ...none,
-        notFeatures: { 'es.x': 'test' },
+        manual: { 'es.x': notFeature },
         sharedSubmodules: { 'es.gone': { owner: 'es.x', reason: 'test' } },
       }),
     ),
@@ -289,7 +289,7 @@ test('a shared submodule entry that one module or none requires is stale', () =>
     problemsOf(() =>
       buildTable(one, bcd, {
         ...none,
-        notFeatures: { 'es.a': 'test' },
+        manual: { 'es.a': notFeature },
         sharedSubmodules: { 'es.one': { owner: 'es.a', reason: 'test' } },
       }),
     ),

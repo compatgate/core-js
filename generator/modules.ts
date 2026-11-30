@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findDefinitions, type Definitions } from './definitions.ts';
 import { own } from './guards.ts';
-import { MANUAL_PAIRS, NOT_FEATURES, SHARED_SUBMODULES, type ManualPair } from './lists.ts';
+import { MANUAL_PAIRS, SHARED_SUBMODULES, type ManualPair } from './lists.ts';
 import { GenerationError } from './errors.ts';
 import { formatBuiltIn, builtInKey, type BuiltIn } from './built-in.ts';
 import type { CoreJs } from './types.ts';
@@ -25,10 +25,9 @@ export interface ModuleInfo {
 export function collectModules(
   coreJs: CoreJs,
   manual: typeof MANUAL_PAIRS = MANUAL_PAIRS,
-  notFeatures: typeof NOT_FEATURES = NOT_FEATURES,
   shared: typeof SHARED_SUBMODULES = SHARED_SUBMODULES,
 ): Map<string, ModuleInfo> {
-  const { modules, problems } = readModules(coreJs, manual, notFeatures, shared);
+  const { modules, problems } = readModules(coreJs, manual, shared);
   if (problems.length > 0) {
     throw new GenerationError(problems);
   }
@@ -54,7 +53,6 @@ interface Site {
 export function readModules(
   coreJs: CoreJs,
   manual: typeof MANUAL_PAIRS,
-  notFeatures: typeof NOT_FEATURES,
   shared: typeof SHARED_SUBMODULES,
 ): ReadModules {
   const known = new Set(coreJs.modules);
@@ -84,7 +82,7 @@ export function readModules(
     const left =
       pair === undefined ? walk.unresolved : applyPair(name, pair, walk.builtIns, excluded, walk.unresolved, problems);
     // A module without a feature gets no row, so its unresolved definitions cannot hide a feature.
-    if (!Object.hasOwn(notFeatures, name)) {
+    if (pair?.notFeature !== true) {
       problems.push(
         ...left.map(site => `unresolved definition in ${name}: ${site.file} ${site.message}: \`${site.text}\``),
       );

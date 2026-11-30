@@ -335,8 +335,8 @@ test('analyzeDependencies lists read sites with a name that is not a constant, o
     },
     { entries: { 'core-js/stable/a': ['es.a'], 'core-js/stable/b': ['es.b'] } },
   );
-  // The target of `$` is also an unresolved definition; the not-feature entry lets the module through.
-  const modules = collectModules(coreJs, {}, { 'es.a': 'test' });
+  // The target of `$` is also an unresolved definition; notFeature lets the module through.
+  const modules = collectModules(coreJs, { 'es.a': { notFeature: true, reason: 'test' } });
   assert.deepEqual(analyzeDependencies(coreJs, modules).unresolvedReads, [
     'modules/es.a.js line 3: $ target with a name that is not a constant',
     'internals/shared.js line 3: get-built-in with a name that is not a constant',

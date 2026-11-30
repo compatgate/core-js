@@ -45,15 +45,21 @@ export interface ManualPair {
    * built-ins stay for the comment check and the dependencies. An id that BCD lacks is stale.
    */
   ids?: string[];
+  /**
+   * The module polyfills no feature with a BCD id. The generation skips it: no row, and its unresolved definitions do
+   * not count. A module that starts to define a BCD feature fails the generation: the mark is stale.
+   */
+  notFeature?: true;
 }
 
 /** A module that a manual pair names must be a module of `data.json`; otherwise the entry is stale. */
 export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
   'es.aggregate-error.cause': {
     exclude: [{ kind: 'global', name: 'AggregateError' }],
+    notFeature: true,
     reason:
       'The module re-exports a wrapper of the existing `AggregateError` that accepts the `cause` option; without ' +
-      'native `AggregateError` it wraps nothing. BCD has no id for the option, so the module is also in NOT_FEATURES.',
+      'native `AggregateError` it wraps nothing. BCD has no id for the option.',
   },
   'es.error.cause': {
     // The WebAssembly errors also get `cause`, but BCD has no id for that.
@@ -93,6 +99,14 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
       },
     ],
     reason: 'The module defines two accessors through a local function; the parser does not follow arguments into it.',
+  },
+  'es.json.to-string-tag': {
+    notFeature: true,
+    reason: 'The module defines only `JSON[@@toStringTag]`, and BCD has no id for it.',
+  },
+  'es.math.to-string-tag': {
+    notFeature: true,
+    reason: 'The module defines only `Math[@@toStringTag]`, and BCD has no id for it.',
   },
   'es.object.define-getter': underscored('defineGetter'),
   'es.object.define-setter': underscored('defineSetter'),
@@ -161,9 +175,14 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
   },
   'web.dom-exception.stack': {
     exclude: [{ kind: 'global', name: 'DOMException' }],
+    notFeature: true,
     reason:
       'The module re-exports a wrapper of `DOMException` that adds `stack`; `web.dom-exception.constructor` ' +
-      'polyfills `DOMException`. BCD has no id for `stack`, so the module is also in NOT_FEATURES.',
+      'polyfills `DOMException`. BCD has no id for `stack`.',
+  },
+  'web.dom-exception.to-string-tag': {
+    notFeature: true,
+    reason: 'The module defines only `DOMException.prototype[@@toStringTag]`, and BCD has no id for it.',
   },
   'web.immediate': {
     ids: ['api.Window.clearImmediate', 'api.Window.setImmediate'],
@@ -227,19 +246,4 @@ export const SHARED_SUBMODULES: Readonly<Record<string, { owner: string; reason:
       'With its built-ins `web.url` would join every row of `URLSearchParams` and pull the URL parser into a project ' +
       'that needs only `URLSearchParams`.',
   },
-};
-
-/**
- * Modules that polyfill no feature with a BCD id. The generation skips them: they get no row, and their unresolved
- * definitions do not count. A module that leaves `data.json` or starts to define a BCD feature fails the generation:
- * the entry is stale.
- */
-export const NOT_FEATURES: Readonly<Record<string, string>> = {
-  'es.aggregate-error.cause':
-    'The module adds the `cause` option to the existing `AggregateError`, and BCD has no id for the option.',
-  'es.json.to-string-tag': 'The module defines only `JSON[@@toStringTag]`, and BCD has no id for it.',
-  'es.math.to-string-tag': 'The module defines only `Math[@@toStringTag]`, and BCD has no id for it.',
-  'web.dom-exception.stack': 'The module adds `stack` to `DOMException`, and BCD has no id for it.',
-  'web.dom-exception.to-string-tag':
-    'The module defines only `DOMException.prototype[@@toStringTag]`, and BCD has no id for it.',
 };

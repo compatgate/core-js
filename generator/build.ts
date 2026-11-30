@@ -1,14 +1,7 @@
 import { checkComments } from './comments.ts';
 import { analyzeDependencies, pickEntry } from './dependencies.ts';
 import { findIds } from './ids.ts';
-import {
-  COMMENT_EXCEPTIONS,
-  INTERNAL_OBJECTS,
-  MANUAL_PAIRS,
-  NOT_FEATURES,
-  SHARED_SUBMODULES,
-  type ManualPair,
-} from './lists.ts';
+import { COMMENT_EXCEPTIONS, INTERNAL_OBJECTS, MANUAL_PAIRS, SHARED_SUBMODULES, type ManualPair } from './lists.ts';
 import { readModules, type ModuleInfo } from './modules.ts';
 import { GenerationError } from './errors.ts';
 import { own } from './guards.ts';
@@ -16,7 +9,6 @@ import type { Table } from '../src/table.ts';
 import type { CoreJs } from './types.ts';
 
 export interface Lists {
-  notFeatures?: typeof NOT_FEATURES;
   manual?: typeof MANUAL_PAIRS;
   comments?: typeof COMMENT_EXCEPTIONS;
   /** Only its keys: the parser always resolves through `INTERNAL_OBJECTS` itself. */
@@ -46,14 +38,13 @@ export function buildTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Table {
  */
 export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Generation {
   const {
-    notFeatures = NOT_FEATURES,
     manual = MANUAL_PAIRS,
     comments = COMMENT_EXCEPTIONS,
     internalObjects = INTERNAL_OBJECTS,
     sharedSubmodules = SHARED_SUBMODULES,
   } = lists;
-  const read = readModules(coreJs, manual, notFeatures, sharedSubmodules);
-  const owned = featureModules(coreJs, read.modules, manual, notFeatures, bcd.ids);
+  const read = readModules(coreJs, manual, sharedSubmodules);
+  const owned = featureModules(coreJs, read.modules, manual, bcd.ids);
   const problems = [
     ...read.problems,
     ...staleKeys(
@@ -63,11 +54,6 @@ export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Gene
     ),
     ...checkSharedSubmodules(read.reachedBy, sharedSubmodules),
     ...checkComments(coreJs, read.modules, comments),
-    ...staleKeys(
-      notFeatures,
-      read.modules,
-      name => `NOT_FEATURES entry for ${name}, which is not a module of data.json: remove it`,
-    ),
     ...owned.problems,
   ];
   if (problems.length > 0) {
@@ -104,23 +90,25 @@ function featureModules(
   coreJs: CoreJs,
   modules: ReadonlyMap<string, ModuleInfo>,
   manual: typeof MANUAL_PAIRS,
-  notFeatures: typeof NOT_FEATURES,
   bcdIds: ReadonlySet<string>,
 ): { modules: FeatureModule[]; problems: string[] } {
   const result: FeatureModule[] = [];
   const problems: string[] = [];
   for (const [name, info] of modules) {
-    const found = idsOf(name, info, own(manual, name), bcdIds);
+    const pair = own(manual, name);
+    const found = idsOf(name, info, pair, bcdIds);
     problems.push(...found.problems);
-    if (Object.hasOwn(notFeatures, name)) {
+    if (pair?.notFeature === true) {
       if (found.ids.size > 0) {
-        problems.push(`NOT_FEATURES entry for ${name}, which defines ${[...found.ids].join(', ')}: remove it`);
+        problems.push(
+          `manual pair for ${name} marks it notFeature, but it defines ${[...found.ids].join(', ')}: remove notFeature`,
+        );
       }
       continue;
     }
     if (found.ids.size === 0) {
       problems.push(
-        `module ${name} without a feature: no built-in has a BCD id; add a manual pair or a NOT_FEATURES entry`,
+        `module ${name} without a feature: no built-in has a BCD id; add a manual pair with ids or with notFeature`,
       );
     }
     // The dependency rule reads the entry point of the module.

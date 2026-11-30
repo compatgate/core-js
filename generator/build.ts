@@ -52,7 +52,7 @@ export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Gene
     internalObjects = INTERNAL_OBJECTS,
     sharedSubmodules = SHARED_SUBMODULES,
   } = lists;
-  const read = readModules(coreJs, manual, notFeatures);
+  const read = readModules(coreJs, manual, notFeatures, sharedSubmodules);
   const owned = featureModules(coreJs, read.modules, manual, notFeatures, bcd.ids);
   const problems = [
     ...read.problems,
@@ -188,8 +188,8 @@ function rowDependencies(
 }
 
 /**
- * A submodule that several modules reach gives its built-ins to each of them, so each of them would own its features.
- * The list makes such a case a decision: the owner keeps the built-ins, and the others exclude them by a manual pair.
+ * A submodule that several modules reach would give its built-ins to each of them, so each of them would own its
+ * features. The list makes such a case a decision: the owner keeps the built-ins, and the others exclude them.
  */
 function checkSharedSubmodules(
   reachedBy: ReadonlyMap<string, readonly string[]>,
@@ -199,17 +199,21 @@ function checkSharedSubmodules(
   for (const [submodule, modules] of reachedBy) {
     if (modules.length > 1 && !Object.hasOwn(shared, submodule)) {
       problems.push(
-        `submodule ${submodule} is required by ${modules.join(', ')}: keep its built-ins in one module, exclude them ` +
-          'from the others by a manual pair and add the submodule to SHARED_SUBMODULES',
+        `submodule ${submodule} is required by ${modules.join(', ')}: add it to SHARED_SUBMODULES with the module ` +
+          'that keeps its built-ins',
       );
     }
   }
-  for (const submodule of Object.keys(shared)) {
+  for (const [submodule, { owner }] of Object.entries(shared)) {
     const modules = reachedBy.get(submodule);
     if (modules === undefined) {
       problems.push(`SHARED_SUBMODULES entry for ${submodule}, which no module requires: remove it`);
     } else if (modules.length < 2) {
       problems.push(`SHARED_SUBMODULES entry for ${submodule}, which only ${modules.join(', ')} requires: remove it`);
+    } else if (!modules.includes(owner)) {
+      problems.push(
+        `SHARED_SUBMODULES entry for ${submodule} names the owner ${owner}, which does not require it: fix the owner`,
+      );
     }
   }
   return problems;

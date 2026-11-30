@@ -220,30 +220,64 @@ const shared = coreJsFixture(
   },
   { modules: ['es.a', 'es.b'], entries: { 'core-js/stable/a': ['es.a'], 'core-js/stable/b': ['es.b'] } },
 );
-const excludeA = { 'es.a': { exclude: [{ kind: 'global', name: 'A' } as const], reason: 'test' } };
+const ownedByB = { 'es.shared': { owner: 'es.b', reason: 'test' } };
 
 test('a submodule that several modules require fails without a list entry', () => {
   assert.deepEqual(
-    problemsOf(() => buildTable(shared, bcd, { ...none, manual: excludeA })),
+    problemsOf(() => buildTable(shared, bcd, none)),
     [
-      'submodule es.shared is required by es.a, es.b: keep its built-ins in one module, exclude them from the others ' +
-        'by a manual pair and add the submodule to SHARED_SUBMODULES',
+      'submodule es.shared is required by es.a, es.b: add it to SHARED_SUBMODULES with the module that keeps its ' +
+        'built-ins',
     ],
   );
 });
 
-test('a listed shared submodule belongs to the module that keeps its built-ins', () => {
-  const table = buildTable(shared, bcd, { ...none, manual: excludeA, sharedSubmodules: { 'es.shared': 'test' } });
+test('a listed shared submodule gives its built-ins only to its owner', () => {
+  const table = buildTable(shared, bcd, { ...none, sharedSubmodules: ownedByB });
   assert.deepEqual(table.features, {
     'api.A': { modules: ['es.b'], dependencies: [] },
     'javascript.builtins.Math.x': { modules: ['es.a'], dependencies: [] },
   });
 });
 
+test('a comment of a shared submodule is no missed definition in the modules that do not own it', () => {
+  const commented = coreJsFixture(
+    {
+      ...internals,
+      'modules/es.a.js': `require('../modules/es.shared'); ${EXPORT} $({ target: 'Math', stat: true }, { x: 1 });`,
+      'modules/es.b.js': `require('../modules/es.shared');`,
+      'modules/es.shared.js': `${EXPORT}
+        // \`A\` constructor
+        $({ global: true }, { A: 1 });`,
+    },
+    { modules: ['es.a', 'es.b'], entries: { 'core-js/stable/a': ['es.a'], 'core-js/stable/b': ['es.b'] } },
+  );
+  assert.deepEqual(Object.keys(buildTable(commented, bcd, { ...none, sharedSubmodules: ownedByB }).features), [
+    'api.A',
+    'javascript.builtins.Math.x',
+  ]);
+});
+
+test('a shared submodule entry whose owner does not require the submodule fails', () => {
+  const sharedSubmodules = { 'es.shared': { owner: 'es.c', reason: 'test' } };
+  // No module keeps the built-ins then, so es.b is left without a feature too.
+  assert.deepEqual(
+    problemsOf(() => buildTable(shared, bcd, { ...none, sharedSubmodules })),
+    [
+      'SHARED_SUBMODULES entry for es.shared names the owner es.c, which does not require it: fix the owner',
+      'module es.b without a feature: no built-in has a BCD id; add a manual pair or a NOT_FEATURES entry',
+    ],
+  );
+});
+
 test('a shared submodule entry that one module or none requires is stale', () => {
   assert.deepEqual(
     problemsOf(() =>
-      buildTable(mathX, bcd, { ...none, notFeatures: { 'es.x': 'test' }, sharedSubmodules: { 'es.gone': 'test' } }),
+      buildTable(mathX, bcd, {
+        ...none,
+        notFeatures: { 'es.x': 'test' },
+        sharedSubmodules: { 'es.gone': { owner: 'es.x', reason: 'test' } },
+      }),
     ),
     ['SHARED_SUBMODULES entry for es.gone, which no module requires: remove it'],
   );
@@ -253,7 +287,11 @@ test('a shared submodule entry that one module or none requires is stale', () =>
   );
   assert.deepEqual(
     problemsOf(() =>
-      buildTable(one, bcd, { ...none, notFeatures: { 'es.a': 'test' }, sharedSubmodules: { 'es.one': 'test' } }),
+      buildTable(one, bcd, {
+        ...none,
+        notFeatures: { 'es.a': 'test' },
+        sharedSubmodules: { 'es.one': { owner: 'es.a', reason: 'test' } },
+      }),
     ),
     ['SHARED_SUBMODULES entry for es.one, which only es.a requires: remove it'],
   );

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { findDefinitions, type Definitions } from './definitions.ts';
 import { own } from './guards.ts';
-import { MANUAL_PAIRS, NOT_FEATURES, type ManualPair } from './lists.ts';
+import { MANUAL_PAIRS, NOT_FEATURES, SHARED_SUBMODULES, type ManualPair } from './lists.ts';
 import { GenerationError } from './errors.ts';
 import { formatBuiltIn, builtInKey, type BuiltIn } from './built-in.ts';
 import type { CoreJs } from './types.ts';
@@ -26,8 +26,9 @@ export function collectModules(
   coreJs: CoreJs,
   manual: typeof MANUAL_PAIRS = MANUAL_PAIRS,
   notFeatures: typeof NOT_FEATURES = NOT_FEATURES,
+  shared: typeof SHARED_SUBMODULES = SHARED_SUBMODULES,
 ): Map<string, ModuleInfo> {
-  const { modules, problems } = readModules(coreJs, manual, notFeatures);
+  const { modules, problems } = readModules(coreJs, manual, notFeatures, shared);
   if (problems.length > 0) {
     throw new GenerationError(problems);
   }
@@ -54,6 +55,7 @@ export function readModules(
   coreJs: CoreJs,
   manual: typeof MANUAL_PAIRS,
   notFeatures: typeof NOT_FEATURES,
+  shared: typeof SHARED_SUBMODULES,
 ): ReadModules {
   const known = new Set(coreJs.modules);
   const problems = Object.keys(manual)
@@ -77,7 +79,7 @@ export function readModules(
         owners.push(name);
       }
     }
-    const excluded: BuiltIn[] = [];
+    const excluded = excludeShared(name, walk, shared);
     const pair = own(manual, name);
     const left =
       pair === undefined ? walk.unresolved : applyPair(name, pair, walk.builtIns, excluded, walk.unresolved, problems);
@@ -103,6 +105,8 @@ interface ModuleWalk {
   internalObjects: Set<string>;
   /** Required modules outside `data.json`, in the order the walk meets them. */
   submodules: Set<string>;
+  /** The built-ins that the file of each submodule defines. */
+  submoduleBuiltIns: Map<string, BuiltIn[]>;
   problems: string[];
 }
 
@@ -113,6 +117,7 @@ function walkModule(coreJs: CoreJs, known: ReadonlySet<string>, name: string): M
     files: [],
     internalObjects: new Set(),
     submodules: new Set(),
+    submoduleBuiltIns: new Map(),
     problems: [],
   };
   const seen = new Set<string>();
@@ -146,6 +151,10 @@ function visitFile(coreJs: CoreJs, name: string, file: string, walk: ModuleWalk)
     walk.internalObjects.add(key);
   }
   if (path.basename(path.dirname(file)) !== 'internals') {
+    const module = path.basename(file, '.js');
+    if (module !== name) {
+      walk.submoduleBuiltIns.set(module, definitions.builtIns);
+    }
     for (const builtIn of definitions.builtIns) {
       walk.builtIns.set(builtInKey(builtIn), builtIn);
     }
@@ -171,6 +180,26 @@ function requiredFiles(
     submodules.add(module);
   }
   return [...internals, ...required.map(module => path.join(coreJs.root, 'modules', `${module}.js`))];
+}
+
+/**
+ * Moves the built-ins of every shared submodule that another module owns out of the walk, and returns them as the
+ * excluded built-ins of the module.
+ */
+function excludeShared(name: string, walk: ModuleWalk, shared: typeof SHARED_SUBMODULES): BuiltIn[] {
+  const excluded: BuiltIn[] = [];
+  for (const [submodule, builtIns] of walk.submoduleBuiltIns) {
+    const owner = own(shared, submodule)?.owner;
+    if (owner === undefined || owner === name) {
+      continue;
+    }
+    for (const builtIn of builtIns) {
+      if (walk.builtIns.delete(builtInKey(builtIn))) {
+        excluded.push(builtIn);
+      }
+    }
+  }
+  return excluded;
 }
 
 function ownerlessSubmodules(

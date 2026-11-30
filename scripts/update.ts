@@ -291,12 +291,12 @@ export function readMinimumReleaseAge(workspaceYaml: string): number {
 }
 
 /**
- * Whether the update changes what a consumer gets, so that merging it needs a new version. A failed install changes
- * nothing worth releasing. A failed generator or test needs a fix first: a merge with the bump would release a new
- * `core-js-compat` with the old table. The `devDependencies` (`@compatgate/core`, BCD) reach consumers only through
- * the table: a version bump without a change of the table or `dependencies` would release the same package again.
+ * Whether the update changes what a consumer gets, so that merging it needs a release. A failed install changes
+ * nothing worth releasing. A failed generator or test needs a fix first: a merge with the change intent would release
+ * a new `core-js-compat` with the old table. The `devDependencies` (`@compatgate/core`, BCD) reach consumers only
+ * through the table: a release without a change of the table or `dependencies` would publish the same package again.
  */
-export function shouldBumpVersion(failures: readonly string[], before: Snapshot, after: Snapshot): boolean {
+export function needsRelease(failures: readonly string[], before: Snapshot, after: Snapshot): boolean {
   return (
     failures.length === 0 &&
     (after.table !== before.table || JSON.stringify(after.dependencies) !== JSON.stringify(before.dependencies))
@@ -304,6 +304,16 @@ export function shouldBumpVersion(failures: readonly string[], before: Snapshot,
 }
 
 const failed = (failure: string | undefined): string[] => (failure === undefined ? [] : [failure]);
+
+/** The changelog entry of an update: the packages and the count of the changed rows of the table. */
+export function changeSummary(updates: readonly Update[], before: Snapshot, after: Snapshot): string {
+  const packages = updates.map(({ name, from, to }) => `${name} ${from} -> ${to}`).join(' and ');
+  const { added, removed, changed } = tableChanges(JSON.parse(before.table) as Table, JSON.parse(after.table) as Table);
+  return (
+    `Updates ${packages}. The table: ${added.length} ${added.length === 1 ? 'id' : 'ids'} added, ` +
+    `${removed.length} removed, ${changed.length} changed.`
+  );
+}
 
 /**
  * Installs, generates and tests; returns the failure texts. Every install runs, so that the PR shows each of their
@@ -322,8 +332,9 @@ function runSteps(updates: readonly PlannedUpdate[], run: Runner): string[] {
 }
 
 /**
- * Runs the steps of the update and raises the patch when `shouldBumpVersion` allows. A failed step does not stop the
- * update: its text goes into the description.
+ * Runs the steps of the update and records a patch change intent when `needsRelease` allows: merging the PR then makes
+ * the workflow Release open the PR of the new version and its changelog. A failed step does not stop the update: its
+ * text goes into the description.
  */
 export function applyUpdates(
   updates: readonly PlannedUpdate[],
@@ -332,10 +343,11 @@ export function applyUpdates(
   const before = io.snapshot();
   const failures = runSteps(updates, io.run);
   const after = io.snapshot();
-  if (shouldBumpVersion(failures, before, after)) {
-    // The version of `main`, then one patch: a rerun from the same `main` gives the same version. Through pnpm:
-    // devEngines.packageManager names pnpm, and npm refuses to run in the repository.
-    failures.push(...failed(io.run('pnpm', ['version', 'patch', '--no-git-tag-version'])));
+  if (needsRelease(failures, before, after)) {
+    const summary = changeSummary(updates, before, after);
+    failures.push(
+      ...failed(io.run('pnpm', ['change', '@compatgate/core-js', '--bump', 'patch', '--summary', summary])),
+    );
   }
   return { before, after, failures };
 }

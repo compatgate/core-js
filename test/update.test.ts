@@ -18,7 +18,8 @@ import {
   readMinimumReleaseAge,
   readReport,
   run,
-  shouldBumpVersion,
+  needsRelease,
+  changeSummary,
   tableChanges,
   type Manifest,
   type PlannedUpdate,
@@ -255,14 +256,14 @@ test('readReport gives empty lists for a missing file and throws on a malformed 
   assert.throws(() => readReport(dir), /EISDIR/);
 });
 
-test('shouldBumpVersion needs passing steps and a change of the table or of dependencies', () => {
+test('needsRelease needs passing steps and a change of the table or of dependencies', () => {
   const before = snapshotOf(tableBefore);
-  assert.equal(shouldBumpVersion([], before, snapshotOf(tableAfter)), true);
-  assert.equal(shouldBumpVersion([], before, snapshotOf(tableBefore, {}, { 'core-js-compat': '3.52.0' })), true);
+  assert.equal(needsRelease([], before, snapshotOf(tableAfter)), true);
+  assert.equal(needsRelease([], before, snapshotOf(tableBefore, {}, { 'core-js-compat': '3.52.0' })), true);
   // A devDependency-only update (@compatgate/core) changes neither; a new warning in the report does not count.
-  assert.equal(shouldBumpVersion([], before, snapshotOf(tableBefore, { unresolvedReads: ['x'] })), false);
+  assert.equal(needsRelease([], before, snapshotOf(tableBefore, { unresolvedReads: ['x'] })), false);
   // A merge of a red PR with the bump would release the new core-js-compat with the old table.
-  assert.equal(shouldBumpVersion(['`pnpm test` failed'], before, snapshotOf(tableAfter)), false);
+  assert.equal(needsRelease(['`pnpm test` failed'], before, snapshotOf(tableAfter)), false);
 });
 
 const manifest: Manifest = {
@@ -339,12 +340,14 @@ function applyWith(failing: readonly string[], after: Snapshot) {
 
 const ADD = 'pnpm add --save-exact core-js-compat@3.52.0';
 const ADD_DEV = 'pnpm add --save-dev --save-exact core-js@3.52.0';
-const BUMP = 'pnpm version patch --no-git-tag-version';
+const SUMMARY =
+  'Updates core-js-compat 3.51.0 -> 3.52.0 and core-js 3.51.0 -> 3.52.0. The table: 1 id added, 1 removed, 2 changed.';
+const INTENT = `pnpm change @compatgate/core-js --bump patch --summary ${SUMMARY}`;
 
 test('applyUpdates installs, generates, tests and raises the patch when the table changed', () => {
   const after = snapshotOf(tableAfter);
   assert.deepEqual(applyWith([], after), {
-    commands: [ADD, ADD_DEV, 'pnpm run generate', 'pnpm test', BUMP],
+    commands: [ADD, ADD_DEV, 'pnpm run generate', 'pnpm test', INTENT],
     before: snapshotOf(tableBefore),
     after,
     failures: [],
@@ -371,7 +374,7 @@ test('applyUpdates skips the tests after a failed generator and the bump after f
 });
 
 test('applyUpdates reports a failed bump', () => {
-  assert.deepEqual(applyWith([BUMP], snapshotOf(tableAfter)).failures, [`\`${BUMP}\` failed`]);
+  assert.deepEqual(applyWith([INTENT], snapshotOf(tableAfter)).failures, [`\`${INTENT}\` failed`]);
 });
 
 test('bodyPath puts the description into the temporary directory of the runner, outside the working tree', () => {
@@ -408,5 +411,15 @@ test('run returns the command and the end of its output when it fails', () => {
   assert.equal(
     run(process.execPath, ['-e', script]),
     `\`${process.execPath} -e ${script}\` failed:\n${'a'.repeat(3994)}reason`,
+  );
+});
+
+test('changeSummary names the updated packages and counts the changed rows', () => {
+  assert.equal(changeSummary([compatUpdate, coreJsUpdate], snapshotOf(tableBefore), snapshotOf(tableAfter)), SUMMARY);
+  // One package and a table that only changes rows.
+  const moved = tableOf({ ...tableBefore.features, 'api.Deps': { modules: ['es.x'], dependencies: [] } });
+  assert.equal(
+    changeSummary([compatUpdate], snapshotOf(tableBefore), snapshotOf(moved)),
+    'Updates core-js-compat 3.51.0 -> 3.52.0. The table: 0 ids added, 0 removed, 1 changed.',
   );
 });

@@ -47,8 +47,9 @@ jobs:
       # One version must not cancel the other: each shows its own failure.
       fail-fast: false
       matrix:
-        # The lowest version of `engines` and the newest line; the job check runs Node 24 of `.nvmrc`.
-        node: ['22.12', '26']
+        # The lowest version of `engines`, the active LTS line and the newest line; the job check runs the Node of
+        # `.nvmrc`.
+        node: ['22.12', '24', '26']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

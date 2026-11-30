@@ -1,4 +1,4 @@
-import type { Triple } from './triple.ts';
+import type { BuiltIn } from './built-in.ts';
 
 /**
  * Objects that core-js builds inside `internals/` and that modules then extend. The parser cannot see what these
@@ -29,20 +29,20 @@ export const COMMENT_EXCEPTIONS: Readonly<Record<string, { path: string; reason:
 export interface ManualPair {
   reason: string;
   /**
-   * Parsed triples that do not polyfill a feature, such as a wrapper that core-js exports over a native global. They
-   * leave the module: no row, and no dependency on the module. A triple that the parse no longer gives is stale.
+   * Parsed built-ins that do not polyfill a feature, such as a wrapper that core-js exports over a native global. They
+   * leave the module: no row, and no dependency on the module. A built-in that the parse no longer gives is stale.
    */
-  exclude?: Triple[];
-  /** Triples that the parse cannot see. A triple that the parse already gives is stale. */
-  triples?: Triple[];
+  exclude?: BuiltIn[];
+  /** Built-ins that the parse cannot see. A built-in that the parse already gives is stale. */
+  builtIns?: BuiltIn[];
   /**
-   * Unresolved definitions that define nothing beyond `triples`, by the file and the trimmed text of the line where
+   * Unresolved definitions that define nothing beyond `builtIns`, by the file and the trimmed text of the line where
    * the call starts. A line number would change with every edit of the file. A site that no longer appears is stale.
    */
   accept?: { file: string; text: string; reason: string }[];
   /**
-   * The BCD ids of the module, when the lookup cannot find them from its triples. They replace the lookup; the
-   * triples stay for the comment check and the dependencies. An id that BCD lacks is stale.
+   * The BCD ids of the module, when the lookup cannot find them from its built-ins. They replace the lookup; the
+   * built-ins stay for the comment check and the dependencies. An id that BCD lacks is stale.
    */
   ids?: string[];
 }
@@ -51,7 +51,7 @@ const WRAPS_FETCH_REASON =
   '`web.url-search-params.constructor` exports `fetch` and `Request` only as wrappers of the native ones, so that ' +
   'they accept a polyfilled `URLSearchParams`. Without native `fetch` it defines neither.';
 
-const WRAPPED_FETCH: Triple[] = [
+const WRAPPED_FETCH: BuiltIn[] = [
   { kind: 'global', name: 'fetch' },
   { kind: 'global', name: 'Request' },
 ];
@@ -84,13 +84,13 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
       'by a computed key inside helper functions, and the globals that it re-exports are not new features.',
   },
   'es.function.has-instance': {
-    triples: [{ kind: 'proto', object: 'Function', member: '@@hasInstance' }],
+    builtIns: [{ kind: 'proto', object: 'Function', member: '@@hasInstance' }],
     reason:
       'The module defines the method through `object-define-property`. The call table does not read that helper: ' +
       'core-js calls it for internal state too, with keys that the parser cannot compute.',
   },
   'es.iterator.constructor': {
-    triples: [
+    builtIns: [
       { kind: 'proto', object: 'Iterator', member: '@@toStringTag' },
       { kind: 'proto', object: 'Iterator', member: 'constructor' },
     ],
@@ -98,7 +98,7 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
       {
         file: 'modules/es.iterator.constructor.js',
         text: 'defineBuiltInAccessor(IteratorPrototype, key, {',
-        reason: 'The local function receives the key as a parameter; its two calls give the two triples.',
+        reason: 'The local function receives the key as a parameter; its two calls give the two built-ins.',
       },
     ],
     reason: 'The module defines two accessors through a local function; the parser does not follow arguments into it.',
@@ -213,7 +213,7 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
     reason:
       `${WRAPS_FETCH_REASON} \`web.url\` reaches that file through \`web.url.constructor\`: ` +
       '`URL.prototype.searchParams` needs the internal state of `URLSearchParams`. So the parse gives `web.url` every ' +
-      'triple of `URLSearchParams` too. ' +
+      'built-in of `URLSearchParams` too. ' +
       '`web.url-search-params` owns them: with them `web.url` would join every row of `URLSearchParams` and pull the ' +
       'URL parser into a project that needs only `URLSearchParams`.',
   },
@@ -222,7 +222,7 @@ export const MANUAL_PAIRS: Readonly<Record<string, ManualPair>> = {
   'web.url-search-params.has': valueParameter('has'),
 };
 
-function members(kind: 'static' | 'proto', object: string, names: readonly string[]): Triple[] {
+function members(kind: 'static' | 'proto', object: string, names: readonly string[]): BuiltIn[] {
   return names.map(member => ({ kind, object, member }));
 }
 
@@ -244,7 +244,7 @@ function valueParameter(method: string): ManualPair {
 }
 
 /**
- * Submodules that more than one module of `data.json` requires. The parse gives the triples of a submodule to every
+ * Submodules that more than one module of `data.json` requires. The parse gives the built-ins of a submodule to every
  * module that reaches it, so each such module but the owner needs a manual pair that excludes them. A shared submodule
  * without an entry fails the generation, and so does an entry for a submodule that one module or none reaches: the
  * entry is stale. The key is the submodule, the value says which module owns it and why the others require it.
@@ -252,7 +252,7 @@ function valueParameter(method: string): ManualPair {
 export const SHARED_SUBMODULES: Readonly<Record<string, string>> = {
   'web.url-search-params.constructor':
     '`web.url-search-params` owns it. `web.url` requires it for the internal state of `URLSearchParams`, which ' +
-    '`URL.prototype.searchParams` needs, and excludes its triples.',
+    '`URL.prototype.searchParams` needs, and excludes its built-ins.',
 };
 
 /**

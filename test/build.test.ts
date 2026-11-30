@@ -38,7 +38,7 @@ const mathX = coreJsFixture(
 test('a module without a pair fails', () => {
   assert.deepEqual(
     problemsOf(() => buildTable(mathX, bcd, none)),
-    ['module es.x without a feature: no triple has a BCD id; add a manual pair or a NOT_FEATURES entry'],
+    ['module es.x without a feature: no built-in has a BCD id; add a manual pair or a NOT_FEATURES entry'],
   );
 });
 
@@ -74,7 +74,7 @@ test('a module without an entry fails', () => {
   );
 });
 
-test('a comment without a triple fails', () => {
+test('a comment without a built-in fails', () => {
   const coreJs = coreJsFixture(
     {
       ...internals,
@@ -115,7 +115,7 @@ test('a manual pair with ids gives rows, and an id that BCD lacks fails', () => 
   assert.deepEqual(table.features['javascript.builtins.Math.x']?.modules, ['es.math.x', 'es.x']);
 });
 
-test('the ids of a manual pair replace the ids of the parsed triples', () => {
+test('the ids of a manual pair replace the ids of the parsed built-ins', () => {
   const manual = { 'es.math.x': { ids: ['javascript.builtins.B'], reason: 'test' } };
   const table = buildTable(mathX, bcd, { ...none, manual, notFeatures: { 'es.x': 'test' } });
   assert.deepEqual(Object.keys(table.features), ['javascript.builtins.B']);
@@ -187,7 +187,7 @@ test('features are sorted by code unit, not by locale', () => {
   assert.deepEqual(Object.keys(buildTable(coreJs, ids, { ...none, manual }).features), ['api.Z', 'api.a', 'api.b']);
 });
 
-test('a comment that names an excluded triple is not a missed definition', () => {
+test('a comment that names an excluded built-in is not a missed definition', () => {
   const coreJs = coreJsFixture(
     {
       ...internals,
@@ -226,13 +226,13 @@ test('a submodule that several modules require fails without a list entry', () =
   assert.deepEqual(
     problemsOf(() => buildTable(shared, bcd, { ...none, manual: excludeA })),
     [
-      'submodule es.shared is required by es.a, es.b: keep its triples in one module, exclude them from the others ' +
+      'submodule es.shared is required by es.a, es.b: keep its built-ins in one module, exclude them from the others ' +
         'by a manual pair and add the submodule to SHARED_SUBMODULES',
     ],
   );
 });
 
-test('a listed shared submodule belongs to the module that keeps its triples', () => {
+test('a listed shared submodule belongs to the module that keeps its built-ins', () => {
   const table = buildTable(shared, bcd, { ...none, manual: excludeA, sharedSubmodules: { 'es.shared': 'test' } });
   assert.deepEqual(table.features, {
     'api.A': { modules: ['es.b'], dependencies: [] },

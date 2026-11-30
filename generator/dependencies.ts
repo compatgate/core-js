@@ -197,17 +197,17 @@ function isGlobalThis(base: ReturnType<Scope['trace']>): boolean {
   );
 }
 
-/** Each global name and the modules with a `global` triple of it, in the order of the map. */
+/** Each global name and the modules with a `global` built-in of it, in the order of the map. */
 export function definers(modules: ReadonlyMap<string, ModuleInfo>): Map<string, string[]> {
   const result = new Map<string, string[]>();
   for (const [name, info] of modules) {
-    for (const triple of info.triples) {
-      if (triple.kind !== 'global') {
+    for (const builtIn of info.builtIns) {
+      if (builtIn.kind !== 'global') {
         continue;
       }
-      const list = result.get(triple.name);
+      const list = result.get(builtIn.name);
       if (list === undefined) {
-        result.set(triple.name, [name]);
+        result.set(builtIn.name, [name]);
       } else if (!list.includes(name)) {
         list.push(name);
       }

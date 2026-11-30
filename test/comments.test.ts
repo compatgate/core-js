@@ -37,7 +37,7 @@ test('commentPaths reads a global name and block comments', () => {
   ]);
 });
 
-test('a comment with a triple passes', () => {
+test('a comment with a built-in passes', () => {
   const coreJs = coreJsFixture({
     'modules/es.x.js': setModule('// `Set.prototype.union` method', 'union'),
     'internals/export.js': EXPORT_HELPER,
@@ -46,7 +46,7 @@ test('a comment with a triple passes', () => {
   assert.deepEqual(checkComments(coreJs, modules, {}), []);
 });
 
-test('a comment without a triple is a problem', () => {
+test('a comment without a built-in is a problem', () => {
   const coreJs = coreJsFixture({
     'modules/es.x.js': setModule('// `Set.prototype.union` method', 'other'),
     'internals/export.js': EXPORT_HELPER,

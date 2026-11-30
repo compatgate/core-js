@@ -120,7 +120,7 @@ function featureModules(
     }
     if (found.ids.size === 0) {
       problems.push(
-        `module ${name} without a feature: no triple has a BCD id; add a manual pair or a NOT_FEATURES entry`,
+        `module ${name} without a feature: no built-in has a BCD id; add a manual pair or a NOT_FEATURES entry`,
       );
     }
     // The dependency rule reads the entry point of the module.
@@ -132,7 +132,7 @@ function featureModules(
   return { modules: result, problems };
 }
 
-/** The BCD ids of one module: the ids of its manual pair if it has them, else the ids of its parsed triples. */
+/** The BCD ids of one module: the ids of its manual pair if it has them, else the ids of its parsed built-ins. */
 function idsOf(
   name: string,
   info: ModuleInfo,
@@ -140,7 +140,7 @@ function idsOf(
   bcdIds: ReadonlySet<string>,
 ): { ids: Set<string>; problems: string[] } {
   if (pair?.ids === undefined) {
-    return { ids: new Set(info.triples.flatMap(triple => findIds(triple, bcdIds))), problems: [] };
+    return { ids: new Set(info.builtIns.flatMap(builtIn => findIds(builtIn, bcdIds))), problems: [] };
   }
   return {
     ids: new Set(pair.ids.filter(id => bcdIds.has(id))),
@@ -188,8 +188,8 @@ function rowDependencies(
 }
 
 /**
- * A submodule that several modules reach gives its triples to each of them, so each of them would own its features.
- * The list makes such a case a decision: the owner keeps the triples, and the others exclude them by a manual pair.
+ * A submodule that several modules reach gives its built-ins to each of them, so each of them would own its features.
+ * The list makes such a case a decision: the owner keeps the built-ins, and the others exclude them by a manual pair.
  */
 function checkSharedSubmodules(
   reachedBy: ReadonlyMap<string, readonly string[]>,
@@ -199,7 +199,7 @@ function checkSharedSubmodules(
   for (const [submodule, modules] of reachedBy) {
     if (modules.length > 1 && !Object.hasOwn(shared, submodule)) {
       problems.push(
-        `submodule ${submodule} is required by ${modules.join(', ')}: keep its triples in one module, exclude them ` +
+        `submodule ${submodule} is required by ${modules.join(', ')}: keep its built-ins in one module, exclude them ` +
           'from the others by a manual pair and add the submodule to SHARED_SUBMODULES',
       );
     }

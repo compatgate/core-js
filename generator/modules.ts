@@ -4,23 +4,23 @@ import { findDefinitions, type Definitions } from './definitions.ts';
 import { own } from './guards.ts';
 import { MANUAL_PAIRS, NOT_FEATURES, type ManualPair } from './lists.ts';
 import { GenerationError } from './errors.ts';
-import { formatTriple, tripleKey, type Triple } from './triple.ts';
+import { formatBuiltIn, builtInKey, type BuiltIn } from './built-in.ts';
 import type { CoreJs } from './types.ts';
 
 export interface ModuleInfo {
-  triples: Triple[];
+  builtIns: BuiltIn[];
   /**
-   * Parsed triples that a manual pair excludes. They are not features of the module, but the parser saw them, so a
+   * Parsed built-ins that a manual pair excludes. They are not features of the module, but the parser saw them, so a
    * comment that names one is not a missed definition.
    */
-  excluded: Triple[];
+  excluded: BuiltIn[];
   /** Absolute paths: the module, its submodules and every internals file they require, for steps 2 and 4. */
   files: string[];
 }
 
 /**
  * Reads each module of `data.json` with the submodules it requires. A submodule is a file in `modules/` that is not
- * a `data.json` module: core-js splits one feature across such files, so their triples belong to the owner.
+ * a `data.json` module: core-js splits one feature across such files, so their built-ins belong to the owner.
  */
 export function collectModules(
   coreJs: CoreJs,
@@ -77,17 +77,17 @@ export function readModules(
         owners.push(name);
       }
     }
-    const excluded: Triple[] = [];
+    const excluded: BuiltIn[] = [];
     const pair = own(manual, name);
     const left =
-      pair === undefined ? walk.unresolved : applyPair(name, pair, walk.triples, excluded, walk.unresolved, problems);
+      pair === undefined ? walk.unresolved : applyPair(name, pair, walk.builtIns, excluded, walk.unresolved, problems);
     // A module without a feature gets no row, so its unresolved definitions cannot hide a feature.
     if (!Object.hasOwn(notFeatures, name)) {
       problems.push(
         ...left.map(site => `unresolved definition in ${name}: ${site.file} ${site.message}: \`${site.text}\``),
       );
     }
-    result.set(name, { triples: [...walk.triples.values()], excluded, files: walk.files });
+    result.set(name, { builtIns: [...walk.builtIns.values()], excluded, files: walk.files });
   }
 
   problems.push(...ownerlessSubmodules(coreJs, known, reachedBy));
@@ -96,8 +96,8 @@ export function readModules(
 
 /** What the walk from one `data.json` module through its requires finds. */
 interface ModuleWalk {
-  /** The triples of the module and its submodules, by `tripleKey`. */
-  triples: Map<string, Triple>;
+  /** The built-ins of the module and its submodules, by `builtInKey`. */
+  builtIns: Map<string, BuiltIn>;
   unresolved: Site[];
   files: string[];
   internalObjects: Set<string>;
@@ -108,7 +108,7 @@ interface ModuleWalk {
 
 function walkModule(coreJs: CoreJs, known: ReadonlySet<string>, name: string): ModuleWalk {
   const walk: ModuleWalk = {
-    triples: new Map(),
+    builtIns: new Map(),
     unresolved: [],
     files: [],
     internalObjects: new Set(),
@@ -146,8 +146,8 @@ function visitFile(coreJs: CoreJs, name: string, file: string, walk: ModuleWalk)
     walk.internalObjects.add(key);
   }
   if (path.basename(path.dirname(file)) !== 'internals') {
-    for (const triple of definitions.triples) {
-      walk.triples.set(tripleKey(triple), triple);
+    for (const builtIn of definitions.builtIns) {
+      walk.builtIns.set(builtInKey(builtIn), builtIn);
     }
     // The line number alone does not say which file of the module it belongs to.
     const relative = path.relative(coreJs.root, file).split(path.sep).join('/');
@@ -187,34 +187,34 @@ function ownerlessSubmodules(
 }
 
 /**
- * Applies the exclusions and the extra triples of a manual pair to `triples` in place, moves the excluded triples to
+ * Applies the exclusions and the extra built-ins of a manual pair to `builtIns` in place, moves the excluded built-ins to
  * `excluded`, and returns the unresolved sites that the pair does not accept. Every part of the pair that no longer
  * matches the parse is a stale-entry problem.
  */
 function applyPair(
   name: string,
   pair: ManualPair,
-  triples: Map<string, Triple>,
-  excluded: Triple[],
+  builtIns: Map<string, BuiltIn>,
+  excluded: BuiltIn[],
   unresolved: readonly Site[],
   problems: string[],
 ): Site[] {
-  const { exclude = [], triples: extra = [], accept = [] } = pair;
+  const { exclude = [], builtIns: extra = [], accept = [] } = pair;
   const stale = (what: string): void => {
     problems.push(`stale manual pair for ${name}: ${what}`);
   };
-  for (const triple of exclude) {
-    if (triples.delete(tripleKey(triple))) {
-      excluded.push(triple);
+  for (const builtIn of exclude) {
+    if (builtIns.delete(builtInKey(builtIn))) {
+      excluded.push(builtIn);
     } else {
-      stale(`the excluded ${formatTriple(triple)} is no longer parsed`);
+      stale(`the excluded ${formatBuiltIn(builtIn)} is no longer parsed`);
     }
   }
-  for (const triple of extra) {
-    if (triples.has(tripleKey(triple))) {
-      stale(`the parse already gives ${formatTriple(triple)}`);
+  for (const builtIn of extra) {
+    if (builtIns.has(builtInKey(builtIn))) {
+      stale(`the parse already gives ${formatBuiltIn(builtIn)}`);
     } else {
-      triples.set(tripleKey(triple), triple);
+      builtIns.set(builtInKey(builtIn), builtIn);
     }
   }
   const matches = unresolved.map(site =>

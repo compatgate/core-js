@@ -24,16 +24,16 @@ const submodules = coreJsFixture(
   { modules: ['es.map'] },
 );
 
-test('triples of a submodule belong to the data.json module', () => {
+test('built-ins of a submodule belong to the data.json module', () => {
   const info = collectModules(submodules, {}).get('es.map');
-  assert.deepEqual(info?.triples, [{ kind: 'global', name: 'Map' }]);
+  assert.deepEqual(info?.builtIns, [{ kind: 'global', name: 'Map' }]);
   assert.deepEqual(
     info?.files.map(file => path.relative(submodules.root, file)),
     ['modules/es.map.js', 'modules/es.map.constructor.js', 'internals/collection.js'],
   );
 });
 
-test('triples of a submodule of a submodule belong to the data.json module', () => {
+test('built-ins of a submodule of a submodule belong to the data.json module', () => {
   const coreJs = coreJsFixture(
     {
       'modules/es.a.js': `require('../modules/es.a.one');`,
@@ -43,7 +43,7 @@ test('triples of a submodule of a submodule belong to the data.json module', () 
     },
     { modules: ['es.a'] },
   );
-  assert.deepEqual(collectModules(coreJs, {}).get('es.a')?.triples, [{ kind: 'global', name: 'two' }]);
+  assert.deepEqual(collectModules(coreJs, {}).get('es.a')?.builtIns, [{ kind: 'global', name: 'two' }]);
 });
 
 test('a require of another data.json module is not a submodule', () => {
@@ -53,7 +53,7 @@ test('a require of another data.json module is not a submodule', () => {
     'internals/export.js': ``,
   });
   const modules = collectModules(coreJs, {});
-  assert.deepEqual(modules.get('es.a')?.triples, [{ kind: 'global', name: 'a' }]);
+  assert.deepEqual(modules.get('es.a')?.builtIns, [{ kind: 'global', name: 'a' }]);
   assert.equal(modules.get('es.a')?.files.length, 2);
 });
 
@@ -92,12 +92,12 @@ names.forEach(function (name) {
 const site = { file: 'modules/es.a.js', text: 'defineWellKnownSymbol(name);', reason: 'test' };
 const wrapper = { kind: 'global', name: 'wrapper' } as const;
 
-test('a manual pair excludes triples, adds triples and accepts unresolved sites', () => {
+test('a manual pair excludes built-ins, adds built-ins and accepts unresolved sites', () => {
   const manual = {
-    'es.a': { exclude: [wrapper], triples: [{ kind: 'global', name: 'manual' } as const], accept: [site], reason: '' },
+    'es.a': { exclude: [wrapper], builtIns: [{ kind: 'global', name: 'manual' } as const], accept: [site], reason: '' },
   };
   const info = collectModules(pairs, manual).get('es.a');
-  assert.deepEqual(info?.triples, [
+  assert.deepEqual(info?.builtIns, [
     { kind: 'global', name: 'parsed' },
     { kind: 'global', name: 'manual' },
   ]);
@@ -122,8 +122,8 @@ test('a stale exclusion fails', () => {
   );
 });
 
-test('a manual triple that the parse already gives fails', () => {
-  const manual = { 'es.a': { triples: [{ kind: 'global', name: 'parsed' } as const], accept: [site], reason: '' } };
+test('a manual built-in that the parse already gives fails', () => {
+  const manual = { 'es.a': { builtIns: [{ kind: 'global', name: 'parsed' } as const], accept: [site], reason: '' } };
   assert.deepEqual(
     problemsOf(() => collectModules(pairs, manual)),
     ['stale manual pair for es.a: the parse already gives parsed'],
@@ -143,13 +143,13 @@ test('an accepted site of another file does not match', () => {
   assert.equal(problemsOf(() => collectModules(pairs, manual)).length, 2);
 });
 
-test('a manual pair with ids keeps the parsed triples', () => {
+test('a manual pair with ids keeps the parsed built-ins', () => {
   const coreJs = coreJsFixture({
     'modules/es.a.js': `var $ = require('../internals/export'); $({ global: true }, { parsed: 1 });`,
     'internals/export.js': ``,
   });
   const manual = { 'es.a': { ids: ['javascript.builtins.Error.cause'], reason: 'test' } };
-  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.triples, [{ kind: 'global', name: 'parsed' }]);
+  assert.deepEqual(collectModules(coreJs, manual).get('es.a')?.builtIns, [{ kind: 'global', name: 'parsed' }]);
 });
 
 test('a not-feature module silences its unresolved definitions', () => {
@@ -157,7 +157,7 @@ test('a not-feature module silences its unresolved definitions', () => {
     'modules/es.a.js': `var $ = require('../internals/export'); $(options, {});`,
     'internals/export.js': ``,
   });
-  assert.equal(collectModules(coreJs, {}, { 'es.a': 'test' }).get('es.a')?.triples.length, 0);
+  assert.equal(collectModules(coreJs, {}, { 'es.a': 'test' }).get('es.a')?.builtIns.length, 0);
   assert.match(problemsOf(() => collectModules(coreJs, {}, {})).join('\n'), /unresolved definition in es\.a/);
 });
 
@@ -192,7 +192,7 @@ test('an unresolved definition in a submodule names the submodule file', () => {
 
 test('a manual pair for an unknown module fails', () => {
   const coreJs = coreJsFixture({ 'modules/es.a.js': `` });
-  const manual = { 'es.gone': { triples: [], reason: 'test' } };
+  const manual = { 'es.gone': { builtIns: [], reason: 'test' } };
   assert.match(problemsOf(() => collectModules(coreJs, manual)).join('\n'), /es\.gone/);
 });
 

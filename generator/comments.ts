@@ -4,7 +4,7 @@ import { parse } from 'acorn';
 import { own } from './guards.ts';
 import { COMMENT_EXCEPTIONS } from './lists.ts';
 import type { ModuleInfo } from './modules.ts';
-import { tripleKey, type Triple } from './triple.ts';
+import { builtInKey, type BuiltIn } from './built-in.ts';
 import type { CoreJs } from './types.ts';
 
 const IDENTIFIER = '[A-Za-z_$][\\w$]*';
@@ -32,7 +32,7 @@ const PROTO_DOT = new RegExp(`^(%TypedArray%|${IDENTIFIER})\\.prototype\\.(${MEM
 const STATIC = new RegExp(`^(${IDENTIFIER})\\.(${MEMBER})$`);
 const GLOBAL = new RegExp(`^${IDENTIFIER}$`);
 
-function parsePath(text: string): Triple | undefined {
+function parsePath(text: string): BuiltIn | undefined {
   const proto = PROTO_BRACKET.exec(text) ?? PROTO_DOT.exec(text);
   if (proto) {
     return { kind: 'proto', object: proto[1] === '%TypedArray%' ? 'TypedArray' : proto[1]!, member: proto[2]! };
@@ -47,7 +47,7 @@ function parsePath(text: string): Triple | undefined {
 interface CommentPath {
   /** The path as the author wrote it, for messages and for the exception list. */
   path: string;
-  triple: Triple;
+  builtIn: BuiltIn;
 }
 
 function commentEntries(source: string): CommentPath[] {
@@ -60,22 +60,22 @@ function commentEntries(source: string): CommentPath[] {
       if (!match || !KINDS.has(match[2]!)) {
         return;
       }
-      const triple = parsePath(match[1]!);
-      if (triple) {
-        found.push({ path: match[1]!, triple });
+      const builtIn = parsePath(match[1]!);
+      if (builtIn) {
+        found.push({ path: match[1]!, builtIn });
       }
     },
   });
   return found;
 }
 
-/** The paths to public properties that the comments of one file name, as triples. */
-export function commentPaths(source: string): Triple[] {
-  return commentEntries(source).map(entry => entry.triple);
+/** The paths to public properties that the comments of one file name, as built-ins. */
+export function commentPaths(source: string): BuiltIn[] {
+  return commentEntries(source).map(entry => entry.builtIn);
 }
 
 /**
- * Every comment path of a module and its submodules needs a triple of the module: otherwise the parser missed
+ * Every comment path of a module and its submodules needs a built-in of the module: otherwise the parser missed
  * a definition. Files of `internals/` are skipped, because their comments describe helpers, not the module.
  * Returns the problems.
  */
@@ -96,13 +96,13 @@ export function checkComments(
 }
 
 function moduleProblems(name: string, info: ModuleInfo, modulesDir: string, skipped: ReadonlySet<string>): string[] {
-  const known = new Set([...info.triples, ...info.excluded].map(tripleKey));
+  const known = new Set([...info.builtIns, ...info.excluded].map(builtInKey));
   const entries = info.files
     .filter(file => file.startsWith(modulesDir))
     .flatMap(file => commentEntries(readFileSync(file, 'utf8')));
   const seen = new Set(entries.map(entry => entry.path));
   const missing = new Set(
-    entries.filter(entry => !skipped.has(entry.path) && !known.has(tripleKey(entry.triple))).map(entry => entry.path),
+    entries.filter(entry => !skipped.has(entry.path) && !known.has(builtInKey(entry.builtIn))).map(entry => entry.path),
   );
   return [
     ...[...missing].map(missingPath => `comment without definition in ${name}: ${missingPath}`),

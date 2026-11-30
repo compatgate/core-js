@@ -186,14 +186,14 @@ const iterator = {
   'internals/get-built-in.js': ``,
 };
 
-test('definers maps a global name to the modules with that global triple', () => {
+test('definers maps a global name to the modules with that global built-in', () => {
   const modules = new Map<string, ModuleInfo>([
-    ['es.a', { triples: [{ kind: 'global', name: 'A' }], excluded: [], files: [] }],
-    ['es.b', { triples: [{ kind: 'static', object: 'A', member: 'from' }], excluded: [], files: [] }],
+    ['es.a', { builtIns: [{ kind: 'global', name: 'A' }], excluded: [], files: [] }],
+    ['es.b', { builtIns: [{ kind: 'static', object: 'A', member: 'from' }], excluded: [], files: [] }],
     [
       'es.c',
       {
-        triples: [
+        builtIns: [
           { kind: 'global', name: 'A' },
           { kind: 'global', name: 'C' },
         ],

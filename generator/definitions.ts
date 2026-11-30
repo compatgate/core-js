@@ -20,7 +20,7 @@ import {
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from './guards.ts';
 import { INTERNAL_OBJECTS } from './lists.ts';
-import { tripleKey, type Triple } from './triple.ts';
+import { builtInKey, type BuiltIn } from './built-in.ts';
 
 export interface Unresolved {
   /** `line 12: $ with …`, for messages. */
@@ -31,7 +31,7 @@ export interface Unresolved {
 
 export interface Definitions {
   /** No repeats, in the order of the file. */
-  triples: Triple[];
+  builtIns: BuiltIn[];
   /** Calls of the table whose arguments the parser cannot compute. */
   unresolved: Unresolved[];
   /** Bare names from `require('../modules/…')` and `require('../internals/…')`, in the order of the file. */
@@ -749,7 +749,7 @@ function followPath(start: Target | null, path: readonly string[]): Target | nul
 
 class Collector {
   readonly #lines: readonly string[];
-  readonly #triples = new Map<string, Triple>();
+  readonly #builtIns = new Map<string, BuiltIn>();
   readonly #unresolved: Unresolved[] = [];
   readonly #modules = new Set<string>();
   readonly #internals = new Set<string>();
@@ -758,10 +758,10 @@ class Collector {
     this.#lines = lines;
   }
 
-  add(triple: Triple): void {
-    const key = tripleKey(triple);
-    if (!this.#triples.has(key)) {
-      this.#triples.set(key, triple);
+  add(builtIn: BuiltIn): void {
+    const key = builtInKey(builtIn);
+    if (!this.#builtIns.has(key)) {
+      this.#builtIns.set(key, builtIn);
     }
   }
 
@@ -777,7 +777,7 @@ class Collector {
 
   definitions(): Omit<Definitions, 'internalObjects'> {
     return {
-      triples: [...this.#triples.values()],
+      builtIns: [...this.#builtIns.values()],
       unresolved: this.#unresolved,
       requires: { modules: [...this.#modules], internals: [...this.#internals] },
     };
@@ -812,14 +812,14 @@ function branchNames(start: Expression): string[] {
   return names;
 }
 
-function member(target: Target, name: string): Triple {
+function member(target: Target, name: string): BuiltIn {
   if (target.kind === 'global') {
     return { kind: 'global', name };
   }
   return { kind: target.prototype ? 'proto' : 'static', object: target.object, member: name };
 }
 
-/** Reads one call of a table helper into triples, or into `unresolved` when its arguments are not constants. */
+/** Reads one call of a table helper into built-ins, or into `unresolved` when its arguments are not constants. */
 type Reader = (scope: Scope, result: Collector, call: CallExpression, name: CallName) => void;
 
 const READERS: Readonly<Record<CallName, Reader>> = {
@@ -845,20 +845,20 @@ const READERS: Readonly<Record<CallName, Reader>> = {
   addToUnscopables: always({ kind: 'proto', object: 'Array', member: '@@unscopables' }),
 };
 
-function always(triple: Triple): Reader {
-  return (_scope, result) => result.add(triple);
+function always(builtIn: BuiltIn): Reader {
+  return (_scope, result) => result.add(builtIn);
 }
 
 /** A helper whose first argument is a name, such as `setSpecies('Array')`. */
-function readName(triples: (value: string) => Triple[]): Reader {
+function readName(builtIns: (value: string) => BuiltIn[]): Reader {
   return (scope, result, call, name) => {
     const value = scope.string(call.arguments[0]);
     if (value === null) {
       result.fail(call, name, 'with a name that is not a constant');
       return;
     }
-    for (const triple of triples(value)) {
-      result.add(triple);
+    for (const builtIn of builtIns(value)) {
+      result.add(builtIn);
     }
   };
 }

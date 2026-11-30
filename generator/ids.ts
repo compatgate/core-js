@@ -1,38 +1,38 @@
 import { isRecord } from './guards.ts';
-import type { Triple } from './triple.ts';
+import type { BuiltIn } from './built-in.ts';
 
-function candidates(triple: Triple): string[] {
-  switch (triple.kind) {
+function candidates(builtIn: BuiltIn): string[] {
+  switch (builtIn.kind) {
     case 'global':
-      return [`javascript.builtins.${triple.name}`, `api.${triple.name}`];
+      return [`javascript.builtins.${builtIn.name}`, `api.${builtIn.name}`];
     case 'static':
       return [
-        `javascript.builtins.${triple.object}.${triple.member}`,
-        `api.${triple.object}.${triple.member}_static`,
-        `api.${triple.object}.${triple.member}`,
+        `javascript.builtins.${builtIn.object}.${builtIn.member}`,
+        `api.${builtIn.object}.${builtIn.member}_static`,
+        `api.${builtIn.object}.${builtIn.member}`,
       ];
     case 'proto':
-      return [`javascript.builtins.${triple.object}.${triple.member}`, `api.${triple.object}.${triple.member}`];
+      return [`javascript.builtins.${builtIn.object}.${builtIn.member}`, `api.${builtIn.object}.${builtIn.member}`];
   }
 }
 
-/** The first candidate that BCD has. A triple without an id is not an error: BCD does not describe every property. */
-export function findId(triple: Triple, ids: ReadonlySet<string>): string | undefined {
-  return candidates(triple).find(id => ids.has(id));
+/** The first candidate that BCD has. A built-in without an id is not an error: BCD does not describe every property. */
+export function findId(builtIn: BuiltIn, ids: ReadonlySet<string>): string | undefined {
+  return candidates(builtIn).find(id => ids.has(id));
 }
 
 /**
- * The ids of a triple. A global has a second one: compatgate names `new X()` by the constructor entry `api.X.X` when
+ * The ids of a built-in. A global has a second one: compatgate names `new X()` by the constructor entry `api.X.X` when
  * BCD has it, and `X()` by the first candidate. A consumer gets either id from a finding, so each needs a row.
  */
-export function findIds(triple: Triple, ids: ReadonlySet<string>): string[] {
+export function findIds(builtIn: BuiltIn, ids: ReadonlySet<string>): string[] {
   const result: string[] = [];
-  const first = findId(triple, ids);
+  const first = findId(builtIn, ids);
   if (first !== undefined) {
     result.push(first);
   }
-  if (triple.kind === 'global') {
-    const constructed = `api.${triple.name}.${triple.name}`;
+  if (builtIn.kind === 'global') {
+    const constructed = `api.${builtIn.name}.${builtIn.name}`;
     if (ids.has(constructed)) {
       result.push(constructed);
     }

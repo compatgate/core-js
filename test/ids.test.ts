@@ -17,19 +17,19 @@ test('findId prefers javascript.builtins for a global name', () => {
 
 test('findId orders the static candidates', () => {
   const all = new Set(['api.X.m', 'api.X.m_static', 'javascript.builtins.X.m']);
-  const triple = { kind: 'static', object: 'X', member: 'm' } as const;
-  assert.equal(findId(triple, all), 'javascript.builtins.X.m');
+  const builtIn = { kind: 'static', object: 'X', member: 'm' } as const;
+  assert.equal(findId(builtIn, all), 'javascript.builtins.X.m');
   all.delete('javascript.builtins.X.m');
-  assert.equal(findId(triple, all), 'api.X.m_static');
+  assert.equal(findId(builtIn, all), 'api.X.m_static');
   all.delete('api.X.m_static');
-  assert.equal(findId(triple, all), 'api.X.m');
+  assert.equal(findId(builtIn, all), 'api.X.m');
 });
 
 test('findId orders the prototype candidates and ignores _static', () => {
-  const triple = { kind: 'proto', object: 'X', member: 'm' } as const;
-  assert.equal(findId(triple, new Set(['api.X.m', 'javascript.builtins.X.m'])), 'javascript.builtins.X.m');
-  assert.equal(findId(triple, new Set(['api.X.m'])), 'api.X.m');
-  assert.equal(findId(triple, new Set(['api.X.m_static'])), undefined);
+  const builtIn = { kind: 'proto', object: 'X', member: 'm' } as const;
+  assert.equal(findId(builtIn, new Set(['api.X.m', 'javascript.builtins.X.m'])), 'javascript.builtins.X.m');
+  assert.equal(findId(builtIn, new Set(['api.X.m'])), 'api.X.m');
+  assert.equal(findId(builtIn, new Set(['api.X.m_static'])), undefined);
 });
 
 test('findIds adds the constructor entry api.X.X of a global only', () => {

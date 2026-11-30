@@ -8,7 +8,7 @@ import { loadCoreJs } from '../generator/load.ts';
 import { collectModules } from '../generator/modules.ts';
 import type { Table } from '../src/table.ts';
 import { compareVersions } from '../src/versions.ts';
-import type { Triple } from '../generator/triple.ts';
+import type { BuiltIn } from '../generator/built-in.ts';
 
 // A consumer passes `finding.feature` of compatgate to `resolvePolyfills`, so a table id that no finding has is a
 // row that no consumer reaches. These tests run the detector on code that uses each feature and compare the ids.
@@ -293,7 +293,7 @@ const EXCEPTION_GROUPS: ReadonlyArray<{ reason: string; ids: readonly string[] }
 const EXCEPTIONS = new Map(EXCEPTION_GROUPS.flatMap(({ reason, ids: list }) => list.map(id => [id, reason])));
 
 /**
- * Code written by hand. A row from a manual `ids` pair has no triple to build code from. A triple whose form the
+ * Code written by hand. A row from a manual `ids` pair has no built-in to build code from. A built-in whose form the
  * detector reads differently gets a form that reaches the same id.
  */
 const HAND_FORMS: Readonly<Record<string, Form>> = {
@@ -334,7 +334,7 @@ const HAND_FORMS: Readonly<Record<string, Form>> = {
   'javascript.builtins.globalThis': { code: 'f(window.globalThis);', roots: ['api.Window'], sameName: [] },
 };
 
-/** A call on an unknown receiver. The DOM collections and the legacy `__x__` methods have no triple to give the name. */
+/** A call on an unknown receiver. The DOM collections and the legacy `__x__` methods have no built-in to give the name. */
 function plainCall(member: string): Form {
   return { code: `x.${member}();`, roots: [], sameName: [] };
 }
@@ -343,13 +343,13 @@ function symbolCall(symbol: string): Form {
   return { code: `x[${symbol}]();`, roots: [`javascript.builtins.${symbol}`], sameName: [] };
 }
 
-/** The triples of each table id as the generator finds them: the code is built from the triple that gave the id. */
-function triplesById(): Map<string, Triple[]> {
-  const result = new Map<string, Triple[]>();
+/** The built-ins of each table id as the generator finds them: the code is built from the built-in that gave the id. */
+function builtInsById(): Map<string, BuiltIn[]> {
+  const result = new Map<string, BuiltIn[]>();
   for (const info of collectModules(loadCoreJs()).values()) {
-    for (const triple of info.triples) {
-      for (const id of findIds(triple, ids)) {
-        result.set(id, [...(result.get(id) ?? []), triple]);
+    for (const builtIn of info.builtIns) {
+      for (const id of findIds(builtIn, ids)) {
+        result.set(id, [...(result.get(id) ?? []), builtIn]);
       }
     }
   }
@@ -407,35 +407,35 @@ const TYPED_RECEIVERS: Readonly<Record<string, string>> = {
   Map: 'new Map()',
 };
 
-function form(id: string, triple: Triple): Form {
-  switch (triple.kind) {
+function form(id: string, builtIn: BuiltIn): Form {
+  switch (builtIn.kind) {
     case 'global':
       // compatgate names `new X()` by the constructor entry `api.X.X` and `X()` by the plain id.
-      return id === `api.${triple.name}.${triple.name}`
-        ? { code: `new ${triple.name}();`, roots: [], sameName: [] }
-        : { code: `${triple.name}();`, roots: [], sameName: [] };
+      return id === `api.${builtIn.name}.${builtIn.name}`
+        ? { code: `new ${builtIn.name}();`, roots: [], sameName: [] }
+        : { code: `${builtIn.name}();`, roots: [], sameName: [] };
     case 'static':
       return {
-        code: `${triple.object}${access(triple.member)}();`,
-        roots: [id.split('.').slice(0, -1).join('.'), ...symbolRoots(triple.member)],
+        code: `${builtIn.object}${access(builtIn.member)}();`,
+        roots: [id.split('.').slice(0, -1).join('.'), ...symbolRoots(builtIn.member)],
         sameName: [],
       };
     case 'proto': {
-      const receiver = Object.hasOwn(TYPED_RECEIVERS, triple.object) ? TYPED_RECEIVERS[triple.object] : undefined;
+      const receiver = Object.hasOwn(TYPED_RECEIVERS, builtIn.object) ? TYPED_RECEIVERS[builtIn.object] : undefined;
       if (receiver !== undefined) {
         // A typed receiver is a use of its object: without the object the detector reports the object. The detector
         // does not skip a name that another type supports here.
         return {
-          code: `${receiver}${access(triple.member)}();`,
-          roots: [`javascript.builtins.${triple.object}`, ...symbolRoots(triple.member)],
+          code: `${receiver}${access(builtIn.member)}();`,
+          roots: [`javascript.builtins.${builtIn.object}`, ...symbolRoots(builtIn.member)],
           sameName: [],
         };
       }
       // The code does not name the object, so the target need not support it.
       return {
-        code: `x${access(triple.member)}();`,
-        roots: symbolRoots(triple.member),
-        sameName: (methodsByName.get(triple.member) ?? []).filter(other => other !== id),
+        code: `x${access(builtIn.member)}();`,
+        roots: symbolRoots(builtIn.member),
+        sameName: (methodsByName.get(builtIn.member) ?? []).filter(other => other !== id),
       };
     }
   }
@@ -565,19 +565,19 @@ function checkForm(id: string, current: Form): Failure | undefined {
 }
 
 test('every table feature matches a compatgate finding', () => {
-  const triples = triplesById();
+  const builtIns = builtInsById();
   const failures: Failure[] = [];
   for (const id of Object.keys(table.features)) {
     const forms = Object.hasOwn(HAND_FORMS, id)
       ? [HAND_FORMS[id]!]
-      : // Several modules may define the same triple: one form each is enough.
+      : // Several modules may define the same built-in: one form each is enough.
         [
           ...new Map(
-            (triples.get(id) ?? []).map(triple => form(id, triple)).map(built => [built.code, built]),
+            (builtIns.get(id) ?? []).map(builtIn => form(id, builtIn)).map(built => [built.code, built]),
           ).values(),
         ];
     if (forms.length === 0) {
-      failures.push({ id, problem: 'no triple gives the id: add a hand form' });
+      failures.push({ id, problem: 'no built-in gives the id: add a hand form' });
     }
     for (const current of forms) {
       const failure = checkForm(id, current);

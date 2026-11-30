@@ -339,7 +339,7 @@ function applyWith(failing: readonly string[], after: Snapshot) {
 
 const ADD = 'pnpm add --save-exact core-js-compat@3.52.0';
 const ADD_DEV = 'pnpm add --save-dev --save-exact core-js@3.52.0';
-const BUMP = 'npm version patch --no-git-tag-version --ignore-scripts';
+const BUMP = 'pnpm version patch --no-git-tag-version';
 
 test('applyUpdates installs, generates, tests and raises the patch when the table changed', () => {
   const after = snapshotOf(tableAfter);

@@ -333,8 +333,9 @@ export function applyUpdates(
   const failures = runSteps(updates, io.run);
   const after = io.snapshot();
   if (shouldBumpVersion(failures, before, after)) {
-    // The version of `main`, then one patch: a rerun from the same `main` gives the same version.
-    failures.push(...failed(io.run('npm', ['version', 'patch', '--no-git-tag-version', '--ignore-scripts'])));
+    // The version of `main`, then one patch: a rerun from the same `main` gives the same version. Through pnpm:
+    // devEngines.packageManager names pnpm, and npm refuses to run in the repository.
+    failures.push(...failed(io.run('pnpm', ['version', 'patch', '--no-git-tag-version'])));
   }
   return { before, after, failures };
 }

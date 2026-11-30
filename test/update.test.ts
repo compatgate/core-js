@@ -379,7 +379,12 @@ test('applyUpdates reports a failed bump', () => {
 
 test('bodyPath puts the description into the temporary directory of the runner, outside the working tree', () => {
   assert.equal(bodyPath({ RUNNER_TEMP: '/runner/temp' }), '/runner/temp/update-pr-body.md');
-  assert.equal(bodyPath({}), path.join(tmpdir(), 'update-pr-body.md'));
+  // Outside CI: a new directory of its own, so that no file that another user put into the shared tmpdir is written.
+  const first = bodyPath({});
+  const second = bodyPath({});
+  assert.equal(path.dirname(path.dirname(first)), tmpdir());
+  assert.equal(path.basename(first), 'update-pr-body.md');
+  assert.notEqual(path.dirname(first), path.dirname(second));
 });
 
 test('fetchRegistry reads the time and the version names of a package', async () => {

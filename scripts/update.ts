@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -352,9 +352,14 @@ export function applyUpdates(
   return { before, after, failures };
 }
 
-/** Outside the working tree: the PR action commits every new file that it finds there. */
+/**
+ * Outside the working tree: the PR action commits every new file that it finds there. The runner gives each job a
+ * temporary directory of its own; elsewhere a new directory under tmpdir keeps a fixed name in a shared directory,
+ * which another user could prepare as a link, from being written.
+ */
 export function bodyPath(env: NodeJS.ProcessEnv): string {
-  return path.join(env['RUNNER_TEMP'] ?? tmpdir(), 'update-pr-body.md');
+  const dir = env['RUNNER_TEMP'] ?? mkdtempSync(path.join(tmpdir(), 'compatgate-core-js-update-'));
+  return path.join(dir, 'update-pr-body.md');
 }
 
 export async function fetchRegistry(name: string): Promise<Registry> {

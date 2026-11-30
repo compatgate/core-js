@@ -61,7 +61,7 @@ const snapshotOf = (
 ): Snapshot => ({
   table: JSON.stringify(table),
   dependencies,
-  report: { discrepancies: [], freeIdentifiers: [], unresolvedReads: [], ...report },
+  report: { discrepancies: [], unresolvedReads: [], ...report },
 });
 
 test('tableChanges lists added and removed ids and ids with other modules or dependencies', () => {
@@ -76,10 +76,9 @@ test('tableChanges lists added and removed ids and ids with other modules or dep
 test('prBody writes every section in a fixed order', () => {
   const body = prBody({
     updates: [{ name: 'core-js-compat', from: '3.51.0', to: '3.52.0' }],
-    before: snapshotOf(tableBefore, { discrepancies: [a], freeIdentifiers: ['old'], unresolvedReads: ['old'] }),
+    before: snapshotOf(tableBefore, { discrepancies: [a], unresolvedReads: ['old'] }),
     after: snapshotOf(tableAfter, {
       discrepancies: [a, b],
-      freeIdentifiers: ['old', 'es.a: reads B by name'],
       unresolvedReads: ['old', 'modules/es.a.js line 3: unknown'],
     }),
     failures: ['`pnpm add` failed: one', '`pnpm add --save-dev` failed: two'],
@@ -115,10 +114,6 @@ test('prBody writes every section in a fixed order', () => {
       'The generator does not fail on these warnings, so decide on each one. A dependency that the rule misses lets a',
       'project load a polyfill that does not work.',
       '',
-      '### Bare reads of a global that a module in the entry defines',
-      '',
-      '- `es.a: reads B by name`',
-      '',
       '### Reads of a global with a name that the parser cannot compute',
       '',
       '- `modules/es.a.js line 3: unknown`',
@@ -152,15 +147,10 @@ test('prBody leaves out the heading of an empty list', () => {
   const onlyChanged = prBody({
     updates: [],
     before: snapshotOf(tableOf({ 'api.A': { modules: ['web.a'], dependencies: [] } })),
-    after: snapshotOf(tableOf({ 'api.A': { modules: ['web.b'], dependencies: [] } }), {
-      freeIdentifiers: ['es.a: reads B by name'],
-    }),
+    after: snapshotOf(tableOf({ 'api.A': { modules: ['web.b'], dependencies: [] } })),
     failures: [],
   });
-  assert.deepEqual(headings(onlyChanged), [
-    '### Changed',
-    '### Bare reads of a global that a module in the entry defines',
-  ]);
+  assert.deepEqual(headings(onlyChanged), ['### Changed']);
   assert.match(onlyChanged, /0 ids added, 0 removed, 1 with other modules or dependencies\./);
   const onlyAdded = prBody({
     updates: [],
@@ -187,8 +177,8 @@ test('prBody without changes, warnings, discrepancies and a failure says so', ()
   const body = prBody({
     updates: [{ name: 'core-js', from: '1.0.0', to: '1.0.1' }],
     // Entries that were there before are not new.
-    before: snapshotOf(tableBefore, { discrepancies: [a], freeIdentifiers: ['x'], unresolvedReads: ['y'] }),
-    after: snapshotOf(tableBefore, { discrepancies: [a], freeIdentifiers: ['x'], unresolvedReads: ['y'] }),
+    before: snapshotOf(tableBefore, { discrepancies: [a], unresolvedReads: ['y'] }),
+    after: snapshotOf(tableBefore, { discrepancies: [a], unresolvedReads: ['y'] }),
     failures: [],
   });
   assert.doesNotMatch(body, /failed/i);
@@ -255,8 +245,8 @@ test('readMinimumReleaseAge reads minutes from the workspace file and defaults t
 test('readReport gives empty lists for a missing file and throws on a malformed one', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'update-report-'));
   const file = path.join(dir, 'report.json');
-  assert.deepEqual(readReport(file), { discrepancies: [], freeIdentifiers: [], unresolvedReads: [] });
-  const lists = { discrepancies: [a], freeIdentifiers: ['x'], unresolvedReads: ['y'] };
+  assert.deepEqual(readReport(file), { discrepancies: [], unresolvedReads: [] });
+  const lists = { discrepancies: [a], unresolvedReads: ['y'] };
   writeFileSync(file, JSON.stringify({ coreJs: '3.51.0', bcd: '8.1.8', ...lists }));
   assert.deepEqual(readReport(file), lists);
   writeFileSync(file, '{ not json');
@@ -270,7 +260,7 @@ test('shouldBumpVersion needs passing steps and a change of the table or of depe
   assert.equal(shouldBumpVersion([], before, snapshotOf(tableAfter)), true);
   assert.equal(shouldBumpVersion([], before, snapshotOf(tableBefore, {}, { 'core-js-compat': '3.52.0' })), true);
   // A devDependency-only update (@compatgate/core) changes neither; a new warning in the report does not count.
-  assert.equal(shouldBumpVersion([], before, snapshotOf(tableBefore, { freeIdentifiers: ['x'] })), false);
+  assert.equal(shouldBumpVersion([], before, snapshotOf(tableBefore, { unresolvedReads: ['x'] })), false);
   // A merge of a red PR with the bump would release the new core-js-compat with the old table.
   assert.equal(shouldBumpVersion(['`pnpm test` failed'], before, snapshotOf(tableAfter)), false);
 });
@@ -349,7 +339,7 @@ function applyWith(failing: readonly string[], after: Snapshot) {
 
 const ADD = 'pnpm add --save-exact core-js-compat@3.52.0';
 const ADD_DEV = 'pnpm add --save-dev --save-exact core-js@3.52.0';
-const BUMP = 'npm version patch --no-git-tag-version --ignore-scripts';
+const BUMP = 'pnpm version patch --no-git-tag-version';
 
 test('applyUpdates installs, generates, tests and raises the patch when the table changed', () => {
   const after = snapshotOf(tableAfter);

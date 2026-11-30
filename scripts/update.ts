@@ -29,7 +29,7 @@ export interface PlannedUpdate extends Update {
   dev: boolean;
 }
 
-export type ReportLists = Pick<Report, 'discrepancies' | 'freeIdentifiers' | 'unresolvedReads'>;
+export type ReportLists = Pick<Report, 'discrepancies' | 'unresolvedReads'>;
 
 /** The files that the update compares before and after its steps. */
 export interface Snapshot {
@@ -129,15 +129,13 @@ function tableSection(before: Table, after: Table): string[] {
 
 function warningsSection(before: ReportLists, after: ReportLists): string[] {
   const code = (warning: string): string => `- \`${warning}\``;
-  const freeIdentifiers = newWarnings(before.freeIdentifiers, after.freeIdentifiers).map(code);
   const unresolvedReads = newWarnings(before.unresolvedReads, after.unresolvedReads).map(code);
-  if (allEmpty(freeIdentifiers, unresolvedReads)) {
+  if (unresolvedReads.length === 0) {
     return section('New warnings of the dependency rule', ['No new warnings.']);
   }
   return section('New warnings of the dependency rule', [
     'The generator does not fail on these warnings, so decide on each one. A dependency that the rule misses lets a',
     'project load a polyfill that does not work.',
-    ...subsection('Bare reads of a global that a module in the entry defines', freeIdentifiers),
     ...subsection('Reads of a global with a name that the parser cannot compute', unresolvedReads),
   ]);
 }
@@ -335,8 +333,9 @@ export function applyUpdates(
   const failures = runSteps(updates, io.run);
   const after = io.snapshot();
   if (shouldBumpVersion(failures, before, after)) {
-    // The version of `main`, then one patch: a rerun from the same `main` gives the same version.
-    failures.push(...failed(io.run('npm', ['version', 'patch', '--no-git-tag-version', '--ignore-scripts'])));
+    // The version of `main`, then one patch: a rerun from the same `main` gives the same version. Through pnpm:
+    // devEngines.packageManager names pnpm, and npm refuses to run in the repository.
+    failures.push(...failed(io.run('pnpm', ['version', 'patch', '--no-git-tag-version'])));
   }
   return { before, after, failures };
 }
@@ -393,12 +392,12 @@ export function readReport(file: string): ReportLists {
     text = readFileSync(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { discrepancies: [], freeIdentifiers: [], unresolvedReads: [] };
+      return { discrepancies: [], unresolvedReads: [] };
     }
     throw error;
   }
-  const { discrepancies, freeIdentifiers, unresolvedReads } = JSON.parse(text) as ReportLists;
-  return { discrepancies, freeIdentifiers, unresolvedReads };
+  const { discrepancies, unresolvedReads } = JSON.parse(text) as ReportLists;
+  return { discrepancies, unresolvedReads };
 }
 
 function snapshot(): Snapshot {

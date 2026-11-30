@@ -20,7 +20,6 @@ export interface Report {
    * The warnings of the dependency rule. They do not fail the generation, so the file keeps them where the daily
    * update can compare them and show the new ones in its PR.
    */
-  freeIdentifiers: string[];
   unresolvedReads: string[];
 }
 
@@ -32,7 +31,7 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
  * a new module would shift, and a sorted list gives a stable file.
  */
 export function buildReport(
-  generation: { table: Table; freeIdentifiers: readonly string[]; unresolvedReads: readonly string[] },
+  generation: { table: Table; unresolvedReads: readonly string[] },
   coreJs: CoreJs,
   bcd: object,
 ): Report {
@@ -41,7 +40,6 @@ export function buildReport(
     coreJs: table.coreJs,
     bcd: table.bcd,
     discrepancies: versionReport(table, coreJs, bcd),
-    freeIdentifiers: [...generation.freeIdentifiers].sort(compare),
     unresolvedReads: [...generation.unresolvedReads].sort(compare),
   };
 }

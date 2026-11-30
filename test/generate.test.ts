@@ -59,7 +59,7 @@ test('main writes the files and --check then passes', t => {
   assert.deepEqual(run(t, [], logs), { errors: [], exitCode: undefined });
   const table = readJson('table.json') as Table;
   const report = readJson('report.json') as Report;
-  const warnings = report.freeIdentifiers.length + report.unresolvedReads.length;
+  const warnings = report.unresolvedReads.length;
   assert.deepEqual(logs, [
     `${Object.keys(table.features).length} features, ${report.discrepancies.length} version discrepancies between ` +
       `core-js and BCD, ${warnings} warnings (see report.json).`,
@@ -122,19 +122,19 @@ test('a failed generation fails with its problems', () => {
 const table = { coreJs: '3.0.0', bcd: '1.0.0', features: { 'api.A': { modules: ['es.a'], dependencies: [] } } };
 const discrepancy = { feature: 'api.A', module: 'es.a', browser: 'chrome', coreJs: '1', bcd: '2' };
 
-function success(freeIdentifiers: string[], unresolvedReads: string[]): Attempt {
+function success(unresolvedReads: string[]): Attempt {
   return {
-    generation: { table, freeIdentifiers, unresolvedReads },
-    report: { coreJs: '3.0.0', bcd: '1.0.0', discrepancies: [discrepancy], freeIdentifiers, unresolvedReads },
+    generation: { table, unresolvedReads },
+    report: { coreJs: '3.0.0', bcd: '1.0.0', discrepancies: [discrepancy], unresolvedReads },
   };
 }
 
-test('a generation writes the table and the report, and prints only the kinds of warnings it has', () => {
+test('a generation writes the table and the report, and prints the warnings only when it has some', () => {
   assert.deepEqual(
-    outcome(success(['free a'], []), false, () => assert.fail('nothing to read')),
+    outcome(success(['unresolved a']), false, () => assert.fail('nothing to read')),
     {
       errors: [],
-      warnings: ['Bare reads of a global that a module in the entry defines (1):', '  free a'],
+      warnings: ['Reads of a global with a name that the parser cannot compute (1):', '  unresolved a'],
       log: ['1 features, 1 version discrepancies between core-js and BCD, 1 warnings (see report.json).'],
       writes: [
         ['table.json', formatJson(table)],
@@ -144,25 +144,21 @@ test('a generation writes the table and the report, and prints only the kinds of
             coreJs: '3.0.0',
             bcd: '1.0.0',
             discrepancies: [discrepancy],
-            freeIdentifiers: ['free a'],
-            unresolvedReads: [],
+            unresolvedReads: ['unresolved a'],
           }),
         ],
       ],
     },
   );
-  const unresolved = outcome(success([], ['unresolved a']), false, () => undefined);
-  assert.deepEqual(unresolved.warnings, [
-    'Reads of a global with a name that the parser cannot compute (1):',
-    '  unresolved a',
-  ]);
-  assert.deepEqual(unresolved.log, [
-    '1 features, 1 version discrepancies between core-js and BCD, 1 warnings (see report.json).',
+  const clean = outcome(success([]), false, () => undefined);
+  assert.deepEqual(clean.warnings, []);
+  assert.deepEqual(clean.log, [
+    '1 features, 1 version discrepancies between core-js and BCD, 0 warnings (see report.json).',
   ]);
 });
 
 test('a check writes nothing and names each file that differs', () => {
-  const generated = success([], []);
+  const generated = success([]);
   const files = new Map(outcome(generated, false, () => undefined).writes);
   const current = new Map([['report.json', `${files.get('report.json')} `]]);
   const result = outcome(generated, true, name => current.get(name));

@@ -257,7 +257,9 @@
       "modules": [
         "web.url-search-params.delete"
       ],
-      "dependencies": []
+      "dependencies": [
+        "web.url-search-params"
+      ]
     },
     "api.URLSearchParams.entries": {
       "modules": [
@@ -293,7 +295,9 @@
       "modules": [
         "web.url-search-params.has"
       ],
-      "dependencies": []
+      "dependencies": [
+        "web.url-search-params"
+      ]
     },
     "api.URLSearchParams.keys": {
       "modules": [
@@ -395,6 +399,7 @@
         "web.structured-clone"
       ],
       "dependencies": [
+        "es.map",
         "es.set",
         "web.dom-exception.constructor"
       ]

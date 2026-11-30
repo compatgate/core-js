@@ -24,7 +24,6 @@ export interface Bcd {
 export interface Generation {
   table: Table;
   /** Warnings about dependencies: they do not fail the generation, but the CLI prints them. */
-  freeIdentifiers: string[];
   unresolvedReads: string[];
 }
 
@@ -67,7 +66,6 @@ export function generateTable(coreJs: CoreJs, bcd: Bcd, lists: Lists = {}): Gene
       bcd: bcd.version,
       features: rows(owned.modules, analysis.dependencies, coreJs.modules),
     },
-    freeIdentifiers: analysis.freeIdentifiers,
     unresolvedReads: analysis.unresolvedReads,
   };
 }

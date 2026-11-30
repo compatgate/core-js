@@ -53,3 +53,20 @@ jobs:
       - run: zizmor --min-severity=low .github
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # The one required check of the ruleset of `main`: a new or renamed job needs no change of the ruleset, and a job
+  # skipped by mistake cannot pass as a required check. No job here skips on purpose, so anything but success fails.
+  result:
+    name: CI result
+    needs: [check, zizmor]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -e '
+            to_entries
+            | map(select(.value.result != "success"))
+            | if length == 0 then true else (map("\(.key): \(.value.result)") | join("\n") | halt_error) end'

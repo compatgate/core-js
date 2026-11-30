@@ -73,20 +73,17 @@ export function outcome(attempt: Attempt, check: boolean, read: (name: string) =
     };
   }
   const { generation, report } = attempt;
-  const { table, freeIdentifiers, unresolvedReads } = generation;
+  const { table, unresolvedReads } = generation;
   const files: Array<[string, string]> = [
     ['table.json', formatJson(table)],
     ['report.json', formatJson(report)],
   ];
   return {
     errors: check ? staleFiles(files, read) : [],
-    warnings: [
-      ...section('Bare reads of a global that a module in the entry defines', freeIdentifiers),
-      ...section('Reads of a global with a name that the parser cannot compute', unresolvedReads),
-    ],
+    warnings: section('Reads of a global with a name that the parser cannot compute', unresolvedReads),
     log: [
       `${Object.keys(table.features).length} features, ${report.discrepancies.length} version discrepancies ` +
-        `between core-js and BCD, ${freeIdentifiers.length + unresolvedReads.length} warnings (see report.json).`,
+        `between core-js and BCD, ${unresolvedReads.length} warnings (see report.json).`,
     ],
     writes: check ? [] : files,
   };

@@ -32,7 +32,9 @@ test('dependencies on current core-js', () => {
   assert.ok(deps.get('es.set.union.v2')?.includes('es.set'));
   assert.ok(deps.get('es.disposable-stack.constructor')?.includes('es.suppressed-error.constructor'));
   assert.ok(!deps.get('es.disposable-stack.constructor')?.includes('es.error.cause'));
-  assert.deepEqual(deps.get('web.url-search-params.size') ?? [], []);
+  // The patch reads URLSearchParams by bare name: without the native object it needs the polyfill to load.
+  assert.deepEqual(deps.get('web.url-search-params.size'), ['web.url-search-params']);
+  assert.ok(deps.get('web.structured-clone')?.includes('es.map'));
   assert.deepEqual(deps.get('es.array.to-sorted') ?? [], []);
   assert.ok(!deps.get('es.map.group-by')?.some(m => m.includes('get-or-insert')));
   assert.deepEqual(deps.get('es.regexp.dot-all'), ['es.regexp.constructor']);

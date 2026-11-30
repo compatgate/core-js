@@ -4,5 +4,5 @@
   "singleQuote": true,
   "arrowParens": "avoid",
   "trailingComma": "all",
-  "ignorePatterns": ["table.json", "report.json", "pnpm-lock.yaml"]
+  "ignorePatterns": ["table.json", "report.json", "pnpm-lock.yaml", ".changeset", "CHANGELOG.md"]
 }

@@ -38,9 +38,12 @@ jobs:
         env:
           BODY_PATH: ${{ steps.update.outputs.body-path }}
         run: |
-          mkdir update-output
+          mkdir -p update-output/changeset
           cp package.json pnpm-lock.yaml table.json report.json update-output/
           cp "$BODY_PATH" update-output/pr-body.md
+          # The change intent of the release, when the update needs one. Under a name without the dot: the artifact
+          # leaves out hidden directories.
+          cp .changeset/*.md update-output/changeset/
       - if: steps.update.outputs.updated == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -69,7 +72,9 @@ jobs:
           name: update
           path: update-output
       # Copies only: the files are data, and the PR action commits only `add-paths`.
-      - run: cp update-output/package.json update-output/pnpm-lock.yaml update-output/table.json update-output/report.json .
+      - run: |
+          cp update-output/package.json update-output/pnpm-lock.yaml update-output/table.json update-output/report.json .
+          cp update-output/changeset/*.md .changeset/
       - uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
         with:
           branch: update/dependencies
@@ -81,6 +86,7 @@ jobs:
             pnpm-lock.yaml
             table.json
             report.json
+            .changeset/*.md
           # A PR of GITHUB_TOKEN starts no workflow. `true` makes the PR a draft only when it is created (`always-true`
           # would make it a draft again on every daily update): the owner marks it ready, and `ready_for_review`
           # starts CI.

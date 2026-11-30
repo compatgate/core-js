@@ -37,6 +37,70 @@ jobs:
       # The tests import `src/`; this step installs the packed tarball and calls it, as a project does.
       - run: node scripts/smoke.ts
 
+  node:
+    name: Package on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # One version must not cancel the other: each shows its own failure.
+      fail-fast: false
+      matrix:
+        # The lowest version of `engines` and the newest line; the job check runs Node 24 of `.nvmrc`.
+        node: ['22.12', '26']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # The scripts are TypeScript, which Node 22.12 cannot run: they keep the Node of `.nvmrc`, and only the project
+      # that installs the package runs on the Node of the matrix.
+      - run: echo "TOOLS_NODE=$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: '"$TOOLS_NODE" scripts/smoke.ts --node "$(command -v node)"'
+
+  package:
+    name: Package contents (publint, attw)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm pack --pack-destination .pack
+      # On the tarball, as npm serves it. Through pnpm dlx: npm and npx refuse to run in the repository, whose
+      # devEngines names pnpm.
+      - run: |
+          pnpm dlx publint@0.3.25 .pack/*.tgz --strict
+          pnpm dlx @arethetypeswrong/cli@0.18.5 .pack/*.tgz --profile esm-only
+
+  dependency-review:
+    name: New dependencies (advisories, licenses)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          # Permissive licenses: the package brings its npm dependencies to a project. BCD is data under CC0-1.0, and
+          # caniuse-lite, which browserslist needs, is data under CC-BY-4.0.
+          allow-licenses: MIT, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Unlicense, CC0-1.0
+          allow-dependencies-licenses: pkg:npm/caniuse-lite
+
   zizmor:
     name: Workflows (zizmor)
     runs-on: ubuntu-latest
@@ -55,10 +119,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   # The one required check of the ruleset of `main`: a new or renamed job needs no change of the ruleset, and a job
-  # skipped by mistake cannot pass as a required check. No job here skips on purpose, so anything but success fails.
+  # skipped by mistake cannot pass as a required check. Only dependency-review skips on purpose: it runs on PRs.
   result:
     name: CI result
-    needs: [check, zizmor]
+    needs: [check, node, package, zizmor, dependency-review]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -68,5 +132,5 @@ jobs:
         run: |
           echo "$NEEDS" | jq -e '
             to_entries
-            | map(select(.value.result != "success"))
+            | map(select(.value.result != "success" and (.key != "dependency-review" or .value.result != "skipped")))
             | if length == 0 then true else (map("\(.key): \(.value.result)") | join("\n") | halt_error) end'

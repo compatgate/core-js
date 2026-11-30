@@ -33,6 +33,15 @@ When the generation fails, it lists every problem at once. Each one names its fi
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
 - `main` takes changes through pull requests only: the check CI result must pass, and commits must be signed.
 
+## Dependencies
+
+Dependabot updates the actions and the development tools once a week; the workflow Update follows the data packages.
+A release waits before Dependabot offers it: 3 days for a patch, 7 for a minor, 30 for a major. pnpm refuses a
+release younger than a day and, through `trustPolicy`, a release that proves its origin less than the ones before it;
+CI checks the registry signatures of every package. A PR of Dependabot merges by itself when CI passes and every
+update in it is a patch or a minor of a stable version, with the same maintainers, outside the production
+dependencies. Majors, versions 0.x, prereleases and production dependencies wait for the owner.
+
 ## Releases
 
 The workflow Release turns the pending intents into the PR "chore: version package": the new version in

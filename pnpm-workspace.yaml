@@ -4,6 +4,13 @@ allowBuilds:
 # Minutes that a release must age before pnpm installs it (the default of pnpm 12, set here so that it is visible).
 # scripts/update.ts reads this value to pick versions that pnpm accepts.
 minimumReleaseAge: 1440
+# An install fails when a version proves its origin less than the versions before it, such as a release from a laptop
+# by token after releases from CI with provenance: the trace of a hijacked account of a maintainer.
+trustPolicy: no-downgrade
+# Minutes after which a release is no longer checked: 60 days, beyond the longest cooldown of Dependabot (30 days for
+# a major). The danger is in new releases; an old one proved itself, and some, such as undici-types 6.21.0, came from
+# a person before their package moved to trusted publishing.
+trustPolicyIgnoreAfter: 86400
 
 # `pnpm change` records change intents in `.changeset/`; the workflow Release turns them into the version and
 # `CHANGELOG.md`.

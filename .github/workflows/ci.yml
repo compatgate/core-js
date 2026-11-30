@@ -29,9 +29,14 @@ jobs:
           # The repository runs TypeScript files as they are, which needs the Node of `.nvmrc`.
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      # The lockfile of a PR, Dependabot's included, passes the supply-chain policies of pnpm-workspace.yaml
+      # (minimumReleaseAge, trustPolicy); pnpm skips that check for a lockfile it trusts.
+      - run: pnpm install --frozen-lockfile --no-trust-lockfile
       # The change intents and the version keep the rules of `versioning` in pnpm-workspace.yaml.
       - run: pnpm change check
+      # The registry signatures of every installed package, the dev tools included: a tarball that the registry did not
+      # sign fails CI.
+      - run: pnpm audit signatures
       # The dependencies that the package brings to a project: a known flaw there fails CI. The dev tools are not in it.
       - run: pnpm audit --prod
       - run: pnpm run check

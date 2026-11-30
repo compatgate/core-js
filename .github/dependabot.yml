@@ -17,3 +17,29 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+
+  # The development tools. The data packages stay with the workflow Update, which regenerates the table with them and
+  # records the change intent.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: core-js
+      - dependency-name: core-js-compat
+      - dependency-name: '@mdn/browser-compat-data'
+      - dependency-name: '@compatgate/core'
+    # A production update reaches a project and needs a change intent; a development one does not, so they come apart.
+    groups:
+      production:
+        dependency-type: production
+        patterns: ['*']
+      development:
+        dependency-type: development
+        patterns: ['*']
+    # `build(deps): …` and `build(deps-dev): …`.
+    commit-message:
+      prefix: build
+      include: scope

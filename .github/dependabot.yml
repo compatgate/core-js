@@ -37,7 +37,7 @@ updates:
       - dependency-name: core-js-compat
       - dependency-name: '@mdn/browser-compat-data'
       - dependency-name: '@compatgate/core'
-      # The major of @types/node follows `.nvmrc`, not the newest Node: a test keeps the two together.
+      # The major of @types/node follows the lowest Node of `engines`, not the newest one: a test keeps the two together.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
     # A production update reaches a project and needs a change intent; a development one does not, so they come apart.

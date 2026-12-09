@@ -1,5 +1,11 @@
 # @compatgate/core-js
 
+## 0.1.2
+
+### Patch Changes
+
+- Updates @mdn/browser-compat-data 8.1.8 -> 8.1.12 and @compatgate/core 0.2.0 -> 0.3.1. The table: 0 ids added, 0 removed, 0 changed.
+
 ## 0.1.1
 
 ### Patch Changes

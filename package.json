@@ -1,6 +1,6 @@
 {
   "name": "@compatgate/core-js",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Finds the core-js modules that polyfill a browser feature, from a table generated from the core-js sources.",
   "keywords": [
     "browserslist",

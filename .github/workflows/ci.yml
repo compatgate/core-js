@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # The repository runs TypeScript files as they are, which needs the Node of `.nvmrc`.
           node-version-file: .nvmrc
@@ -60,7 +60,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -69,7 +69,7 @@ jobs:
       # The scripts are TypeScript, which Node 22.12 cannot run: they keep the Node of `.nvmrc`, and only the project
       # that installs the package runs on the Node of the matrix.
       - run: echo "TOOLS_NODE=$(command -v node)" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
       - run: '"$TOOLS_NODE" scripts/smoke.ts --node "$(command -v node)"'
@@ -83,7 +83,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -121,14 +121,14 @@ jobs:
           # The history back to the point where the PR branched off its target.
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # A change that reaches a project needs a change intent, `none` included: a release is never forgotten, and
       # skipping one is a recorded decision.
       # The action lives in the compatgate monorepo, which runs the same check. The pin names a commit of its main,
       # which has no tag of its own: a comment `# main` stops matching once main moves, and zizmor fails on it.
-      - uses: compatgate/compatgate/.github/actions/change-intents@6c17f630c59bd0ba110b9ffde085f65114301991
+      - uses: compatgate/compatgate/.github/actions/change-intents@a44b82df5b962f2f969c6c39422a79cda4a4f0eb
         with:
           base: origin/${{ github.base_ref }}
           # The files that stay in the repository; the generator reaches the package only through table.json, which
@@ -158,7 +158,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: zizmor@1.30.1
           fallback: none

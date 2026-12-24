@@ -49,14 +49,14 @@
     "prepublishOnly": "echo Publish through release.yml. && exit 1"
   },
   "dependencies": {
-    "core-js-compat": "3.51.0"
+    "core-js-compat": "3.52.0"
   },
   "devDependencies": {
-    "@compatgate/core": "0.3.1",
-    "@mdn/browser-compat-data": "8.1.12",
+    "@compatgate/core": "0.3.2",
+    "@mdn/browser-compat-data": "8.1.14",
     "@types/node": "^22.20.7",
     "acorn": "^8.19.0",
-    "core-js": "3.51.0",
+    "core-js": "3.52.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.93.0",
     "typescript": "7.0.2"
